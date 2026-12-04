@@ -22,7 +22,7 @@
 ### 設計・仕様
 
 - [全体設計](docs/design/overview.md)
-- [機能仕様（Spec Kit）](specs/) — 001 record-wine / 002 MCP OAuth 認証 / 003 Auth0 Terraform / 004 観点独立のワイン類似検索
+- [機能仕様（Spec Kit）](specs/) — 001 record-wine / 002 MCP OAuth 認証 / 003 Auth0 Terraform / 004 観点独立のワイン類似検索 / 005 認可サーバーの WorkOS 移行
 - [プロジェクト原則（憲章）](.specify/memory/constitution.md)
 
 ### インフラ・運用
