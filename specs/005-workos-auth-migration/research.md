@@ -1,0 +1,134 @@
+# Phase 0 調査: 認可サーバーの WorkOS AuthKit への移行
+
+一次情報は spec.md、002 の research/data-model（検証器と PRM の設計）、003 の iac 構成、
+現行コード（`src/config.ts`、`src/auth/`、`iac/`）、WorkOS 公式ドキュメント
+（AuthKit MCP ガイド https://workos.com/docs/authkit/mcp 、2026-12-07 取得）。
+
+## D1. WorkOS 設定の IaC の扱い（原則 VI との整合）
+
+- **Decision**: WorkOS 側の MCP 関連設定（CIMD 有効化・DCR 有効化・Resource Indicator 登録と
+  デフォルト指定）は **Terraform で宣言管理しない**。代わりに:
+  1. 目標状態を [contracts/workos-target-state.md](./contracts/workos-target-state.md) に正本として記録する
+     （003 の `auth0-target-state.md` と同じ「収束オラクル」方式）。
+  2. 設定手順を quickstart に手順書として固定する。
+  3. ドリフトは認可サーバーメタデータの実測で機械検出する（`/.well-known/oauth-authorization-server`
+     に `registration_endpoint` があり、`client_id_metadata_document_supported: true` であること。
+     Resource Indicator の登録状態はメタデータに出ないため、実クライアント接続テストで担保する）。
+  4. 憲章 原則 VI に例外条項を追加する MINOR 改定（1.1.0 → 1.2.0）を本機能の変更に含める:
+     「プロバイダが宣言的管理手段を提供しない設定については、目標状態を contracts に正本として
+     記録し、手順書と公開メタデータの実測で準拠を検証する」旨を追記する。
+- **Rationale**: 宣言管理の手段が物理的に存在しない。2026-12-07 時点の確認:
+  - WorkOS **公式**の Terraform プロバイダは存在しない（Terraform Registry・WorkOS 公式
+    ドキュメントのいずれでも確認できなかった）。
+  - コミュニティ製 `osodevops/workos`（Registry 公開・v1 系）は存在するが、対象は
+    Organizations / Users / Organization Memberships / Roles / Permissions / Redirect URI /
+    Connect アプリ等であり、**Connect → Configuration の MCP 設定（CIMD・DCR・Resource
+    Indicator）を扱うリソースはない**。
+  - 同プロバイダの `workos_authkit_configuration` は redirect/logout URI・CORS・initiate-login
+    URL・signup 可否等が対象で MCP 設定は含まず、しかも未公開のダッシュボード GraphQL API
+    （"account plane"）に依存する Experimental 扱いで、チーム単位の有効化と短命な CLI OAuth
+    トークンが必要（CI での継続運用に適さない）。
+  - 憲章 原則 VI 自身が「コンソールでの手動変更は例外（…プロバイダ制約）に限り」と認めており、
+    本件はプロバイダ制約に該当する。ただし 002 の教訓（手動設定が再現・監査不能だった）から、
+    例外には上記 1〜3 の代替統制を必須とする。
+- **Alternatives considered**:
+  - コミュニティ製プロバイダの部分的採用（Users 等だけ Terraform 化）→ 本機能で必要な設定は
+    1 つもカバーできず、依存と運用だけが増えるため却下。将来プロバイダが MCP 設定を扱うように
+    なったら再評価する（trigger: 公式プロバイダの公開、またはコミュニティ製への MCP 設定
+    リソース追加）。
+  - WorkOS 管理 API で設定をスクリプト化 → CIMD/DCR・Resource Indicator を操作する公開 API が
+    確認できないため不可（未確認ではなく「公式ドキュメントに該当 API の記載なし」を確認済み）。
+
+## D2. 環境変数の汎用化（FR-004）
+
+- **Decision**: `AUTH0_ISSUER_BASE_URL` → **`OAUTH_ISSUER_BASE_URL`**、
+  `AUTH0_AUDIENCE` → **`OAUTH_AUDIENCE`** に改名する。後方互換エイリアス（旧名フォールバック）
+  は設けない。変更対象は実地確認で確定:
+  - `src/config.ts`（zod スキーマ・superRefine の片方のみチェック・`Config.auth` への写像）
+  - `tests/unit/authConfig.test.ts`（エラーメッセージに含まれるフィールド名の期待値を含む）
+  - `.env.example`（説明文も WorkOS 前提に更新）
+  - `docs/guide/connect-claude.md`（env 名の言及あり）
+  - Vercel の環境変数（Production / Preview。本番値は Phase A では Auth0 のまま据え置き）
+  - `iac/auth0.tf` 内のコメント（`AUTH0_AUDIENCE` への言及。Phase D でファイル自体を撤去）
+- **Rationale**: `Config.auth` の内部表現（`{issuerBaseUrl, audience}`）は既に汎用であり、
+  改名は境界（env 名）だけの問題。エイリアスを残すと「どちらの名前が正か」が曖昧になり、
+  原則 VI の趣旨（設定の単一の真実源）に反する。利用者が単一で、切替は Vercel env の
+  変更として原子的に行えるため互換層は不要（原則 V）。
+- **Alternatives considered**:
+  - `WORKOS_ISSUER_URL` 等のベンダー名 → FR-004「ベンダー固有の名前に依存しない」に反するため却下。
+  - 旧名との併読（どちらか設定されていればよい）→ 上記の理由で却下。
+
+## D3. トークン検証器の流用
+
+- **Decision**: `express-oauth2-jwt-bearer` の `auth({issuerBaseURL, audience})` をそのまま使う。
+  `createAuth0Verifier` は `createOAuthVerifier` へ改名し、コメントのベンダー表記を汎用化する。
+  検証対象（署名・iss・aud・exp）と失敗時の分類（missing / invalid）は変更しない。
+- **Rationale**: 現行実装は issuer を引数で受ける汎用 OIDC 検証であり、002 の時点で
+  「トランスポート層の関心」として分離されている。WorkOS AuthKit の公式 MCP ガイドも、
+  リソースサーバー側の責務を「JWKS による署名検証 + iss/aud 照合 + 401 に
+  `resource_metadata` を返すこと」と定義しており、現行の `tokenVerifier` /
+  `wwwAuthenticate` / `protectedResourceMetadata` の構成と一致する。
+- **確認事項（quickstart で実測）**: AuthKit の issuer（`https://<環境名>.authkit.app`）が
+  `express-oauth2-jwt-bearer` の要求する OIDC Discovery（`/.well-known/openid-configuration`）と
+  JWKS を返すこと。公式ガイドが示す AS メタデータは `/.well-known/oauth-authorization-server`
+  で、JWKS は `https://<authkit_domain>/oauth2/jwks`。Discovery が引けない場合は
+  `auth()` の `jwksUri` 明示指定への切替を実装フェーズで判断する（本計画では断定しない）。
+
+## D4. プレビュー検証の構成（FR-009）
+
+- **Decision**: WorkOS は **staging / production の 2 環境**を使い分ける。
+  - staging: Vercel のブランチプレビュー（対象ブランチ `005-workos-auth-migration` の安定
+    ドメイン `https://wine-record-git-005-workos-auth-migration-rohta.vercel.app`）と対にする。
+    staging 側の Resource Indicator にはこのプレビュー URL の `/mcp` を登録し、デフォルトに指定。
+  - Vercel の Preview 環境変数（当該ブランチ限定）で `OAUTH_ISSUER_BASE_URL` = staging issuer、
+    `OAUTH_AUDIENCE` = プレビュー URL の `/mcp` を設定する。
+  - production: Resource Indicator は本番 URL `https://wine-record-rohta.vercel.app/mcp` のみを
+    登録しデフォルト指定。本番 env の切替は Phase C で行う。
+- **Rationale**: Vercel プレビューのデプロイ毎 URL（ハッシュ入り）は audience が固定できないため、
+  ブランチに紐づく安定ドメインを使う。WorkOS 公式ガイドは Resource Indicator のホスト名
+  ワイルドカード（Vercel プレビュー向けパターン）も提供するが、ワイルドカードはデフォルト指定
+  できず、audience の検証値も concrete URL になるため、本用途（単一ブランチの検証）では
+  リテラル登録が単純で確実。
+- **Alternatives considered**:
+  - ローカル + cloudflared トンネル（002 の connect-claude.md の方式）→ トンネル URL が毎回
+    変わり Resource Indicator の再登録が要るため、反復検証にはブランチプレビューを正とする。
+    一次切り分けには併用可。
+
+## D5. 切り替え順序とロールバック
+
+- **Decision**: 4 段階に分けてマージする。
+  - **Phase A（改名のみ）**: コード・テスト・ドキュメントの env 名と関数名を汎用化。Vercel 本番
+    env は「新名 + Auth0 の値」で再設定し、旧名を削除。挙動は完全に不変。
+  - **Phase B（並行セットアップ + プレビュー検証）**: WorkOS staging / production の両環境を
+    contracts の目標状態どおりに設定。プレビューで D4 の検証（自動登録・aud 一致・401・4 ツール）。
+  - **Phase C（本番切り替え）**: Vercel Production の `OAUTH_ISSUER_BASE_URL` を WorkOS
+    production issuer へ変更（audience は不変）。実クライアント（Claude / ChatGPT / Muse /
+    DCR のみ対応クライアント）で再接続を検証。問題があれば env を Auth0 値に戻してロールバック。
+  - **Phase D（Auth0 撤去）**: 安定稼働を確認後、`iac/` から auth0 リソースを撤去して apply
+    （`auth0_resource_server` の `prevent_destroy` を先に外すこと。共有テナントと他プロジェクトの
+    資産・Terraform 実行用 M2M アプリには触れない）。ドキュメントを最終形に更新。
+- **Rationale**: FR-009 の「並行セットアップ → プレビュー検証 → 本番切替」を満たし、各段階の
+  差分が小さくレビュー可能（原則 V）。issuer の切替点は env 1 件に集約され、ロールバックが
+  コード変更を伴わない。
+- **注意**: Phase C 以降、Auth0 発行の既存トークンと各クライアントの接続は無効になる
+  （spec 前提で許容済み。全クライアント再接続が必要）。
+
+## D6. スコープと PRM の扱い
+
+- **Decision**: Protected Resource Metadata の `scopes_supported` は現行どおり空配列とし、
+  サーバー側の変更は `authorization_servers` の値（= 設定 issuer）だけが追随する現行実装を維持する。
+- **Rationale**: AuthKit の AS メタデータは `openid / profile / email / offline_access` を広告し、
+  スコープの要求はクライアントと AS の間で行われる。現行サーバーはスコープで認可判定をして
+  おらず（検証は iss/aud/署名/exp）、002 から不変。リフレッシュトークンは AS の
+  `grant_types_supported`（authorization_code / refresh_token）と `offline_access` スコープで
+  クライアント側が扱う。
+- **Alternatives considered**: `scopes_supported` に openid 等を列挙 → サーバーの認可セマンティクス
+  変更になり本移行の範囲を超えるため却下。
+
+## 未解決（NEEDS CLARIFICATION）
+
+- D3 の Discovery 可否（`express-oauth2-jwt-bearer` が AuthKit issuer から JWKS を引けるか）は
+  実装フェーズの quickstart 手順 0 で実測して確定する。引けない場合の `jwksUri` 明示は
+  小さな実装変更で吸収でき、計画の他部分に影響しない。
+- WorkOS production 環境の AuthKit ドメイン（issuer の具体値）はアカウント作成時に決まるため、
+  contracts では `<production>.authkit.app` のプレースホルダで表し、実値は設定時に記録する。

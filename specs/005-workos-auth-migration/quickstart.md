@@ -1,0 +1,102 @@
+# クイックスタート / 検証ガイド: 認可サーバーの WorkOS AuthKit への移行
+
+段階移行（research.md D5）の実施手順と検証。目標状態は
+[contracts/workos-target-state.md](./contracts/workos-target-state.md)、設計は
+[plan.md](./plan.md) / [research.md](./research.md)。
+WorkOS 側の操作は公式ガイド（AuthKit MCP: https://workos.com/docs/authkit/mcp ）に基づく。
+
+## 手順 0. 前提確認（Discovery の実測・D3）
+
+WorkOS アカウント作成後、staging 環境の AuthKit ドメインで次を確認する:
+
+```sh
+curl -s https://<staging名>.authkit.app/.well-known/oauth-authorization-server | jq .
+curl -s https://<staging名>.authkit.app/.well-known/openid-configuration | jq .
+```
+
+- AS メタデータが contracts §4 の期待値（`registration_endpoint` 等）を満たすこと。
+- `express-oauth2-jwt-bearer` が issuer から JWKS を引けること（openid-configuration の
+  `jwks_uri` が `https://<staging名>.authkit.app/oauth2/jwks` を指すこと）。引けない場合は
+  実装フェーズで `jwksUri` 明示指定に切り替える（research.md D3）。
+
+## Phase A. 環境変数の汎用化のみ（値は Auth0 のまま）
+
+1. **テスト先行（原則 II）**: `tests/unit/authConfig.test.ts` を新名
+   （`OAUTH_ISSUER_BASE_URL` / `OAUTH_AUDIENCE`）へ書き換え、失敗を確認する。
+2. `src/config.ts` のスキーマ・superRefine・写像、`src/auth/tokenVerifier.ts` の
+   `createOAuthVerifier` への改名、`.env.example`、`docs/guide/connect-claude.md` を追随させる。
+3. 全ゲート緑:
+
+```sh
+npm run typecheck && npm run lint && npm run format:check && npm run test && npm run build
+```
+
+4. Vercel: Production / Preview の env に新名（値は Auth0 の issuer / audience のまま）を追加し、
+   デプロイ後に旧名を削除する。
+5. **検証**: claude.ai の既存接続が従来どおり使えること（挙動不変の確認）。PRM の
+   `authorization_servers` が Auth0 issuer のままであること。
+
+## Phase B. WorkOS 並行セットアップ + プレビュー検証
+
+### WorkOS 側設定（staging / production 両環境・contracts が正本）
+
+1. WorkOS ダッシュボードで環境を開く（staging から）。
+2. **Connect → Configuration** を開き、MCP Auth の **Manage** から Registration mechanisms の
+   **Client ID Metadata Document** と **Dynamic Client Registration** の両方を有効化する。
+3. 同じ Configuration の **MCP resource indicators** で **Edit MCP resources** を開き、
+   環境ごとの URL（contracts §2）を追加する。
+4. 追加した Resource Indicator の「…」メニューから **Set as default** を選ぶ。
+5. AuthKit の認証方法で **メールアドレス + パスワード** を有効化し、オーナーのアカウントを
+   作成する（production も同様）。
+6. 手順 0 の curl を両環境で再実行し、contracts §4 と一致することを記録する。
+
+### プレビュー側設定
+
+1. Vercel の Preview 環境変数（ブランチ `005-workos-auth-migration` 限定）に
+   `OAUTH_ISSUER_BASE_URL` = staging issuer、`OAUTH_AUDIENCE` =
+   `https://wine-record-git-005-workos-auth-migration-rohta.vercel.app/mcp` を設定する。
+2. 対象ブランチのプレビューを再デプロイする。
+
+### プレビュー検証（受け入れ）
+
+1. プレビューの `/.well-known/oauth-protected-resource` が staging issuer を指すこと。
+2. 未認証 `POST /mcp` が 401 + `WWW-Authenticate` を返すこと。
+3. MCP Inspector（DCR）でプレビュー URL に接続 → ログイン/同意 → ツール一覧が取れること。
+   取得したトークンの `aud` がプレビュー URL と一致すること（デコードして確認）。
+4. 4 ツール（preview_record / record_wine / get_jsa_taxonomy / search_wines）が実行できること。
+5. トークン無し・不正・期限切れの 3 ケースが拒否されること（US2）。
+
+## Phase C. 本番切り替え
+
+1. Vercel Production の `OAUTH_ISSUER_BASE_URL` を production issuer に変更する
+   （`OAUTH_AUDIENCE` は不変）。再デプロイ。
+2. 本番 PRM が production issuer を指すこと、未認証が 401 になることを確認（contracts §5）。
+3. 実クライアントで再接続を検証する（SC-001 / SC-002）:
+   - Claude（CIMD）: URL 登録 → ログイン → 同意のみで接続できること。
+   - ChatGPT: 同上。
+   - DCR のみ対応クライアント（例: MCP Inspector / mcp-remote）: 動的登録で接続できること。
+   - Muse カスタム接続: 資格情報の手入力なしで接続できること。
+4. 移行前に記録したワイン件数と切替後が一致すること（SC-004）。
+5. WorkOS ダッシュボードの Users → Export CSV でプロフィールが取得できることを確認する
+   （SC-006 の実地確認。パスワードハッシュはサポート依頼経路の存在を公式ドキュメントで再確認）。
+6. **ロールバック**: 問題があれば Production の `OAUTH_ISSUER_BASE_URL` を Auth0 issuer に
+   戻して再デプロイする（Auth0 は Phase D まで温存）。
+
+## Phase D. Auth0 撤去（FR-010）
+
+1. 本番が WorkOS で安定していることを確認する（切替後の実利用で問題がないこと）。
+2. `iac/auth0.tf` から `auth0_resource_server.wine_record_api` の `lifecycle.prevent_destroy` を
+   外し、wine-record 用の `auth0_resource_server` / `auth0_client` と `iac/imports.tf` の
+   対応 import ブロックを削除して `terraform plan` / `apply` する。
+   - 対象は wine-record 専用資産のみ。共有テナント自体・他プロジェクトの資産・Terraform
+     実行用 M2M アプリには触れない。
+3. `iac/README.md` の Auth0 節を「撤去済み・WorkOS はダッシュボード管理（contracts 参照）」に更新。
+4. `docs/guide/` を最終形（WorkOS 前提の接続手順）に更新（FR-011）。
+5. **検証**: Auth0 側に wine-record 用 API / アプリケーションが残っていないこと、
+   他プロジェクト（bingo_next）の認証が従来どおりであること。
+
+## 完了の定義
+
+- Phase A〜D がすべて完了し、contracts §6 の合格条件を満たす。
+- 自動ゲート（typecheck / lint / format / test / build）が緑。
+- 運用コストが無料枠内（SC-005: WorkOS の請求が発生していないこと）。
