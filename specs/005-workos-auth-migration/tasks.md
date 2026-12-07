@@ -114,7 +114,7 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 
 **依存**: Phase 3（Phase B）のプレビュー検証がすべて合格した後にのみ開始する。Auth0 はこの Phase の間も撤去しない（FR-009）。
 
-- [ ] T028 [US2] **切替前のスナップショット**を取得する: Upstash Vector の `overall` namespace から REST API で全メタデータを `overall-before.jsonl` に保存する（quickstart Phase C 手順 0 のスクリプトどおり。比較項目はメタデータの全フィールド）。補助として `search_wines` の色別検索（各検索で `limit` に総数を十分上回る値を指定）でも件数を確認する（SC-004）
+- [ ] T028 [US2] **切替前のスナップショット**を取得する: Upstash Vector の `overall` namespace から REST API で全メタデータを `overall-before.jsonl` に保存する（quickstart Phase C 手順 0 のスクリプトどおり。比較項目はメタデータの全フィールド）。補助として `search_wines` の色別検索（各検索で `limit` に総数を十分上回る値を指定）でも件数を確認する（記録済みの追加 `wineId` を除いて切替前後で一致すること。quickstart Phase C 手順 0 参照）（SC-004）
 - [ ] T029 [US1] Vercel Production の `OAUTH_ISSUER_BASE_URL` を WorkOS production issuer に変更する（`OAUTH_AUDIENCE` は不変）。再デプロイする
 - [ ] T030 [US2] 本番 PRM が production issuer を指すこと、未認証 `POST /mcp` が 401 + `WWW-Authenticate` を返すことを確認する（contracts §5 と照合）
 - [ ] T031 [US1] 実クライアントで再接続を検証する（SC-001）: Claude（CIMD）と ChatGPT は「URL 登録 → ログイン → 同意」のみで接続できること、DCR のみ対応クライアント（例: MCP Inspector / mcp-remote）は動的登録で接続できること。いずれも手作業の資格情報発行・入力が 0 件であること

@@ -106,14 +106,15 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
    : > overall-before.jsonl.tmp
    pages=0
    while :; do
-     page=$(curl -fsS -X POST "$UPSTASH_VECTOR_REST_URL/namespace/overall/range" \
+     page=$(curl -fsS -X POST "$UPSTASH_VECTOR_REST_URL/range/overall" \
        -H "Authorization: Bearer $UPSTASH_VECTOR_REST_TOKEN" \
        -H "Content-Type: application/json" \
        -d "{\"cursor\":\"$cursor\",\"limit\":100,\"includeMetadata\":true}")
-     echo "$page" | jq -e '.result.vectors' >/dev/null || { echo "スナップショット取得に失敗しました（応答が不正です）" >&2; exit 1; }
+     echo "$page" | jq -e '.result.vectors | type == "array"' >/dev/null || { echo "スナップショット取得に失敗しました（応答が不正です: vectors が配列ではありません）" >&2; exit 1; }
+     echo "$page" | jq -e '.result.nextCursor | type == "string"' >/dev/null || { echo "スナップショット取得に失敗しました（応答が不正です: nextCursor が文字列ではありません）" >&2; exit 1; }
      echo "$page" | jq -c '.result.vectors[]' >> overall-before.jsonl.tmp || { echo "スナップショット取得に失敗しました" >&2; exit 1; }
      pages=$((pages + 1))
-     cursor=$(echo "$page" | jq -r '.result.nextCursor // empty')
+     cursor=$(echo "$page" | jq -r '.result.nextCursor')
      [ -z "$cursor" ] && break
    done
    if [ "$pages" -eq 0 ] || [ ! -s overall-before.jsonl.tmp ]; then
@@ -125,7 +126,8 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
 
    - 取得に失敗した場合はその場で停止し、空または途中までのファイルを有効なスナップショット
      として残さないこと（`curl -fsS` で HTTP エラーを検出し、`jq` の失敗でも停止する）。
-     切替後の `overall-after.jsonl` も同じ方法（ファイル名だけ置き換え）で取得する。
+     `nextCursor` は仕様上必須の文字列で、空文字列の場合のみ取得完了とする（欠落は不正応答
+     として停止する）。切替後の `overall-after.jsonl` も同じ方法（ファイル名だけ置き換え）で取得する。
 
    - 比較項目は `overall` メタデータの全フィールド（名称・生産者・産地・ヴィンテージ・色・
      画像 URL・インポーター・購入店舗・外観/香り/味わいの用語・recordedAt）とし、切替後に同じ
@@ -139,7 +141,10 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
      件数と内容の両方が一致すること（SC-004・データ損失 0 件）。
    - 補助として `search_wines` でも件数を確認する: 色（記録に存在する色すべて）を条件に色別に
      検索し、各検索で `limit` に総数を十分上回る値（例: 1000、上限なし）を指定する。色別件数の
-     合計を総数とし、切替前後で一致すること。ただし `search_wines` は条件なしの要求を拒否し、
+     合計を総数とし、切替前後で一致すること。ただし手順 3 の `record_wine` 実行や通常利用で
+     追加した記録済み `wineId` のうち色が設定されたものは、切替後の合計から差し引いたうえで
+     比較する（追加した記録の色は `record_wine` 実行時の入力、または `search_wines` の返却
+     結果に含まれる `wineId` で確認する）。`search_wines` は条件なしの要求を拒否し、
      件数上限の既定値は 10 件である。
 1. Vercel Production の `OAUTH_ISSUER_BASE_URL` を production issuer に変更する
    （`OAUTH_AUDIENCE` は不変）。再デプロイ。
