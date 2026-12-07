@@ -21,7 +21,7 @@ wine_record は、ラベル写真からワインを記録するリモート MCP 
 
 - `/mcp` は **Auth0 の OAuth 2.0** で保護しています。Bearer アクセストークン（JWT）を `express-oauth2-jwt-bearer` で検証し、未認証・無効なトークンは処理へ進ませず `401`（`WWW-Authenticate` ヘッダ付き）で遮断します（fail-closed）。
 - **RFC 9728**（Protected Resource Metadata）と **RFC 8707**（`resource` パラメータ）に対応し、claude.ai のリモートコネクタが HTTPS のみで接続できます。
-- 認証ゲートが有効になるのは、`AUTH0_ISSUER_BASE_URL` と `AUTH0_AUDIENCE` の**両方を設定したとき**だけです（ローカル開発では無効）。
+- 認証ゲートが有効になるのは、`OAUTH_ISSUER_BASE_URL` と `OAUTH_AUDIENCE` の**両方を設定したとき**だけです（ローカル開発では無効）。
 - Auth0 のテナント設定は Terraform で管理しています（後述の 8）。`prevent_destroy` により `client_id` と `audience` を不変に保ち、稼働中の接続を壊しません。
 
 ### 2. 入力検証・最小副作用
