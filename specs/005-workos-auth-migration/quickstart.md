@@ -40,8 +40,11 @@ curl -s https://<staging名>.authkit.app/oauth2/jwks | jq .
 npm run typecheck && npm run lint && npm run format:check && npm run test && npm run build
 ```
 
-4. デプロイ後に旧名（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）を Vercel env から削除する。
-5. **検証**: 未認証の `POST /mcp` が 401 を返すこと（認証ゲートが有効なままであること）。
+4. 旧名（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）の削除は**環境ごと**に行う。対象環境に
+   改名コードがデプロイされ、手順 5 の検証（401 + PRM）がその環境で確認できてから、その環境の
+   旧名だけを削除する（Preview のデプロイ完了をもって Production の旧名を消さない。両環境の
+   デプロイ時期はズレうる）。
+5. **検証**（環境ごと）: 未認証の `POST /mcp` が 401 を返すこと（認証ゲートが有効なままであること）。
    claude.ai の既存接続が従来どおり使えること（挙動不変の確認）。PRM の
    `authorization_servers` が Auth0 issuer のままであること。
 
@@ -55,10 +58,12 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
 3. 同じ Configuration の **MCP resource indicators** で **Edit MCP resources** を開き、
    環境ごとの URL（contracts §2）を追加する。
 4. 追加した Resource Indicator の「…」メニューから **Set as default** を選ぶ。
-5. AuthKit の認証方法で **メールアドレス + パスワード** を有効化し、オーナーのアカウントを
-   作成する（production も同様）。
-6. **オーナーのアカウント作成後、AuthKit の公開サインアップを無効化する**（FR-013 / D7）。
-   未登録のメールアドレスでサインアップできないことを確認する。
+5. AuthKit の認証方法で **メールアドレス + パスワード** を有効化する。オーナーのアカウントは
+   **公開サインアップを使わず、ダッシュボードから管理者作成する**（FR-013 / D7。公開登録の
+   窓自体を作らない）。サインアップは無効のままにする（production も同様）。
+6. （やむを得ず公開サインアップで初期登録した場合のみ）サインアップを無効化したうえで、
+   ダッシュボードの **Users 一覧を確認し、オーナー以外のアカウントがあれば削除する**。
+   あわせて未登録のメールアドレスでサインアップできないことを確認する。
 7. 手順 0 の curl を両環境で再実行し、`registration_endpoint` を含め contracts §4 と
    一致することを記録する（登録機能の確認はこの有効化後が初回）。
 
@@ -82,8 +87,14 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
 
 ## Phase C. 本番切り替え
 
-0. **切替前のスナップショット**: 既存接続（Auth0）で `search_wines` の全件取得等により、
-   保存済みワイン記録の件数と内容（各記録の主要フィールド）を控えておく（SC-004 の照合用）。
+0. **切替前のスナップショット**: 既存接続（Auth0）で保存済みワイン記録の件数と内容を控える
+   （SC-004 の照合用）。`search_wines` は条件なしの要求を拒否し、件数上限の既定値は 10 件の
+   ため、次の方法で全件を対象にする:
+   - 色（記録に存在する色すべて）を条件に色別に検索し、各検索で `limit` に総数を十分上回る値
+     （例: 1000、上限なし）を指定する。色別件数の合計を総数とする。
+   - 比較項目は `search_wines` の返却範囲（名称・生産者・産地・ヴィンテージ・色・画像 URL 等の
+     表示項目）とし、これを SC-004 の「主要フィールド」とする。
+   - 切替後の照合も、同じ色条件・同じ `limit` で行う。
 1. Vercel Production の `OAUTH_ISSUER_BASE_URL` を production issuer に変更する
    （`OAUTH_AUDIENCE` は不変）。再デプロイ。
 2. 本番 PRM が production issuer を指すこと、未認証が 401 になることを確認（contracts §5）。
