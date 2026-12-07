@@ -20,7 +20,9 @@ curl -s https://<staging名>.authkit.app/oauth2/jwks | jq .
 - openid-configuration の `jwks_uri` が `https://<staging名>.authkit.app/oauth2/jwks` を指し、
   その URL から実際に JWKS（200 応答・`keys` が空でない）が取得できること。
 - `express-oauth2-jwt-bearer` が issuer の Discovery から JWKS を引ける見込みであること。
-  引けない場合は実装フェーズで `jwksUri` 明示指定に切り替える（research.md D3 / plan.md）。
+  引けない場合は実装フェーズで、Discovery を使わない構成（`issuerBaseURL` を外し、`issuer` と
+  `jwksUri` を明示指定する）へ切り替える（research.md D3 / plan.md）。なお JWKS の URL 自体に
+  到達できない場合は明示指定でも解決しないため、その場合は移行を止めて原因を解消する。
   実トークンの署名検証まで通す確認は Phase B のプレビュー検証（E2E）で行う。
 
 ## Phase A. 環境変数の汎用化のみ（値は Auth0 のまま）

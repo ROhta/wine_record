@@ -23,7 +23,8 @@ WorkOS AuthKit（wine-record 専用環境、CIMD + DCR 有効）へ移行し、�
   検証ロジック・401 挙動・Protected Resource Metadata 生成は変更しない（FR-004/005/006・原則 I）。
   唯一の例外として、AuthKit の Discovery から JWKS を引けない場合に限り、`auth(...)` の設定に
   `jwksUri` を追加してよい（D3）。これは検証ロジックを変えない設定追加であり、採用した場合は
-  quickstart 手順 0 の実測で「JWKS を取得でき、実トークンの署名が検証できること」を確認する。
+  JWKS の取得可否を quickstart 手順 0 で、実トークンの署名検証を Phase B のプレビュー検証で
+  それぞれ確認する。
 - **環境変数の汎用化（D2）**: `AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE` →
   `OAUTH_ISSUER_BASE_URL` / `OAUTH_AUDIENCE`。後方互換エイリアスは置かない（単一ユーザー・
   段階移行で切替は原子的。YAGNI・原則 V）。

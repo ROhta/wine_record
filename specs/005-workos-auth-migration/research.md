@@ -72,7 +72,8 @@
   `express-oauth2-jwt-bearer` の要求する OIDC Discovery（`/.well-known/openid-configuration`）と
   JWKS を返すこと。公式ガイドが示す AS メタデータは `/.well-known/oauth-authorization-server`
   で、JWKS は `https://<authkit_domain>/oauth2/jwks`。Discovery が引けない場合は
-  `auth()` の `jwksUri` 明示指定への切替を実装フェーズで判断する（本計画では断定しない）。
+  Discovery を使わない構成（`auth()` の `issuerBaseURL` を外し、`issuer` と `jwksUri` を
+  明示指定する）への切替を実装フェーズで判断する（本計画では断定しない）。
 
 ## D4. プレビュー検証の構成（FR-009）
 
@@ -144,7 +145,7 @@
 ## 未解決（NEEDS CLARIFICATION）
 
 - D3 の Discovery 可否（`express-oauth2-jwt-bearer` が AuthKit issuer から JWKS を引けるか）は
-  実装フェーズの quickstart 手順 0 で実測して確定する。引けない場合の `jwksUri` 明示は
-  小さな実装変更で吸収でき、計画の他部分に影響しない。
+  実装フェーズの quickstart 手順 0 で実測して確定する。引けない場合の代替構成
+  （`issuer` + `jwksUri` の明示指定）は小さな設定変更で吸収でき、計画の他部分に影響しない。
 - WorkOS production 環境の AuthKit ドメイン（issuer の具体値）はアカウント作成時に決まるため、
   contracts では `<production>.authkit.app` のプレースホルダで表し、実値は設定時に記録する。
