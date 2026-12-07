@@ -62,7 +62,8 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
 4. 追加した Resource Indicator の「…」メニューから **Set as default** を選ぶ。
 5. AuthKit の認証方法で **メールアドレス + パスワード** を有効化する。オーナーのアカウントは
    **公開サインアップを使わず、ダッシュボードから管理者作成する**（FR-013 / D7。公開登録の
-   窓自体を作らない）。サインアップは無効のままにする（production も同様）。
+   窓自体を作らない）。サインアップは無効のままにする（production も同様）。オーナー以外の
+   ユーザーを追加する場合は、招待または管理者作成に限る（FR-013）。
 6. （やむを得ず公開サインアップで初期登録した場合のみ）サインアップを無効化したうえで、
    ダッシュボードの **Users 一覧を確認し、オーナー以外のアカウントがあれば削除する**。
    あわせて未登録のメールアドレスでサインアップできないことを確認する。
@@ -89,14 +90,40 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
 
 ## Phase C. 本番切り替え
 
-0. **切替前のスナップショット**: 既存接続（Auth0）で保存済みワイン記録の件数と内容を控える
-   （SC-004 の照合用）。`search_wines` は条件なしの要求を拒否し、件数上限の既定値は 10 件の
-   ため、次の方法で全件を対象にする:
-   - 色（記録に存在する色すべて）を条件に色別に検索し、各検索で `limit` に総数を十分上回る値
-     （例: 1000、上限なし）を指定する。色別件数の合計を総数とする。
-   - 比較項目は `search_wines` の返却範囲（名称・生産者・産地・ヴィンテージ・色・画像 URL 等の
-     表示項目）とし、これを SC-004 の「主要フィールド」とする。
-   - 切替後の照合も、同じ色条件・同じ `limit` で行う。
+0. **切替前のスナップショット**: 既存接続（Auth0）で保存済みワイン記録の `overall`
+   メタデータ全件を取得し、ファイルに保存する（SC-004 の照合用）。`search_wines` の返却範囲は
+   名称・生産者・産地・ヴィンテージ・色・画像 URL の表示項目のみで、外観・香り・味わいの用語や
+   インポーター、購入店舗を含まないため、内容の一致確認には使えない。全メタデータは Upstash
+   Vector の `overall` namespace から REST API で取得する（`UPSTASH_VECTOR_REST_URL` /
+   `UPSTASH_VECTOR_REST_TOKEN` は本番の値を使う）:
+
+   ```sh
+   cursor=0
+   : > overall-before.jsonl
+   while :; do
+     page=$(curl -s -X POST "$UPSTASH_VECTOR_REST_URL/namespace/overall/range" \
+       -H "Authorization: Bearer $UPSTASH_VECTOR_REST_TOKEN" \
+       -H "Content-Type: application/json" \
+       -d "{\"cursor\":\"$cursor\",\"limit\":100,\"includeMetadata\":true}")
+     echo "$page" | jq -c '.result.vectors[]' >> overall-before.jsonl
+     cursor=$(echo "$page" | jq -r '.result.nextCursor // empty')
+     [ -z "$cursor" ] && break
+   done
+   ```
+
+   - 比較項目は `overall` メタデータの全フィールド（名称・生産者・産地・ヴィンテージ・色・
+     画像 URL・インポーター・購入店舗・外観/香り/味わいの用語・recordedAt）とし、切替後に同じ
+     方法で取得した `overall-after.jsonl` と `wineId` ごとに比較する:
+
+     ```sh
+     diff <(jq -s -S 'sort_by(.id)' overall-before.jsonl) <(jq -s -S 'sort_by(.id)' overall-after.jsonl)
+     ```
+
+     件数と内容の両方が一致すること（SC-004）。
+   - 補助として `search_wines` でも件数を確認する: 色（記録に存在する色すべて）を条件に色別に
+     検索し、各検索で `limit` に総数を十分上回る値（例: 1000、上限なし）を指定する。色別件数の
+     合計を総数とし、切替前後で一致すること。ただし `search_wines` は条件なしの要求を拒否し、
+     件数上限の既定値は 10 件である。
 1. Vercel Production の `OAUTH_ISSUER_BASE_URL` を production issuer に変更する
    （`OAUTH_AUDIENCE` は不変）。再デプロイ。
 2. 本番 PRM が production issuer を指すこと、未認証が 401 になることを確認（contracts §5）。
@@ -105,13 +132,18 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
    - ChatGPT: 同上。
    - DCR のみ対応クライアント（例: MCP Inspector / mcp-remote）: 動的登録で接続できること。
    - Muse カスタム接続: 資格情報の手入力なしで接続できること。
-4. 手順 0 のスナップショットと切替後を照合し、件数と内容が一致すること（SC-004）。
+4. 手順 0 のスナップショット（`overall` メタデータ全件）と切替後を `wineId` ごとに照合し、件数と内容が一致すること（SC-004）。
 5. WorkOS ダッシュボードの Users → Export CSV でプロフィールが取得できることを確認する
    （SC-006 の実地確認。パスワードハッシュはサポート依頼経路の存在を公式ドキュメントで再確認）。
 6. **ロールバック**: 問題があれば Production の `OAUTH_ISSUER_BASE_URL` を Auth0 issuer に
    戻して再デプロイする（Auth0 は Phase D まで温存）。その後、各クライアントで Auth0 への
    **再接続**を行い、ツールが実行できることを確認する（Phase C で再接続したクライアントは
    WorkOS のトークンを保持しており、issuer を戻すと 401 で拒否されるため、再接続が必須）。
+   - 改名前のコード（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE` を読む版）へ再デプロイする
+     場合は、その前に当該環境の旧変数 2 つを Auth0 の値で復元すること。旧変数は Phase A 手順 4
+     で環境ごとに削除済みのため、未設定のまま旧コードをデプロイすると `config.auth` が `null`
+     になり `/mcp` の認証ゲートが無効化される。再デプロイ後は未認証の `POST /mcp` が 401 を
+     返すことを確認する。
 
 ## Phase D. Auth0 撤去（FR-010）
 
