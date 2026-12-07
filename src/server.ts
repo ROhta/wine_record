@@ -18,14 +18,14 @@ import {createSearchWines, type SearchResult} from "./search/searchWines.js"
 import {regionToParts} from "./domain/region.js"
 import {EXPRESSION_CATEGORIES, type ExpressionCategory} from "./domain/taxonomy.js"
 import type {FieldError} from "./domain/recordInput.js"
-import {type TokenVerifier, createAuth0Verifier} from "./auth/tokenVerifier.js"
+import {type TokenVerifier, createOAuthVerifier} from "./auth/tokenVerifier.js"
 import {buildProtectedResourceMetadata, resourceMetadataUrl} from "./auth/protectedResourceMetadata.js"
 import {buildWwwAuthenticate} from "./auth/wwwAuthenticate.js"
 
 /**
  * 認証ゲートの依存（OAuth 2.1 リソースサーバー）。`verifier` でトークンを検証し、
  * `issuerBaseUrl`/`audience` から RFC 9728 メタデータと WWW-Authenticate を生成する。
- * テストはフェイク verifier を注入、本番は config.auth から createAuth0Verifier を注入。
+ * テストはフェイク verifier を注入、本番は config.auth から createOAuthVerifier を注入。
  */
 export interface AuthGate {
 	verifier: TokenVerifier
@@ -405,7 +405,7 @@ interface ServerContext {
 function buildContext(config: Config): ServerContext {
 	const store = createVectorStore(config)
 	const deps = buildDeps(config, store)
-	const auth: AuthGate | null = config.auth ? {verifier: createAuth0Verifier(config.auth), issuerBaseUrl: config.auth.issuerBaseUrl, audience: config.auth.audience} : null
+	const auth: AuthGate | null = config.auth ? {verifier: createOAuthVerifier(config.auth), issuerBaseUrl: config.auth.issuerBaseUrl, audience: config.auth.audience} : null
 	return {deps, auth, keepalive: buildKeepalive(config, store)}
 }
 

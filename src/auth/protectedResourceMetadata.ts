@@ -4,9 +4,9 @@
  * 発見するための公開メタデータ。秘匿情報は含まない。
  */
 export interface ProtectedResourceMetadata {
-	/** 保護対象リソースの正規 URI（= Auth0 API Identifier = トークンの aud）。 */
+	/** 保護対象リソースの正規 URI（= 認可サーバーの API Identifier = トークンの aud）。 */
 	resource: string
-	/** 認可サーバー（Auth0 issuer）。1 要素以上。 */
+	/** 認可サーバー（issuer）。1 要素以上。 */
 	authorization_servers: string[]
 	/** 対応スコープ（本機能では空で可）。 */
 	scopes_supported: string[]
