@@ -31,7 +31,9 @@ curl -s https://<staging名>.authkit.app/oauth2/jwks | jq .
    起こす。新しい変数が未設定のデプロイでは `config.auth` が `null` になり、`/mcp` の認証ゲートが
    無効化されてしまう（無認証で通る）。そのため、コードに触る前に Vercel の Production / Preview
    へ新名（`OAUTH_ISSUER_BASE_URL` / `OAUTH_AUDIENCE`、値は Auth0 の issuer / audience のまま）を
-   追加しておくこと。
+   追加しておくこと。ローカルの `.env` の旧変数 2 つも新名へ書き換えること。旧名のみを設定した
+   まま改名後のコードを動かすと `config.auth` が `null` になり `/mcp` の認証ゲートが無効化される
+   （D2 は旧名へのフォールバックを設けない）。
 1. **テスト先行（原則 II）**: `tests/unit/authConfig.test.ts` を新名
    （`OAUTH_ISSUER_BASE_URL` / `OAUTH_AUDIENCE`）へ書き換え、失敗を確認する。
 2. `src/config.ts` のスキーマ・superRefine・写像、`src/auth/tokenVerifier.ts` の
@@ -65,8 +67,9 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
    窓自体を作らない）。サインアップは無効のままにする（production も同様）。オーナー以外の
    ユーザーを追加する場合は、招待または管理者作成に限る（FR-013）。
 6. （やむを得ず公開サインアップで初期登録した場合のみ）サインアップを無効化したうえで、
-   ダッシュボードの **Users 一覧を確認し、オーナー以外のアカウントがあれば削除する**。
-   あわせて未登録のメールアドレスでサインアップできないことを確認する。
+   ダッシュボードの **Users 一覧を確認し、未承認のアカウントだけを削除する**。招待または
+   管理者作成による承認済み利用者は残す。あわせて未登録のメールアドレスでサインアップ
+   できないことを確認する。
 7. 手順 0 の curl を両環境で再実行し、`registration_endpoint` を含め contracts §4 と
    一致することを記録する（登録機能の確認はこの有効化後が初回）。
 
@@ -98,18 +101,31 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
    `UPSTASH_VECTOR_REST_TOKEN` は本番の値を使う）:
 
    ```sh
+   set -eu
    cursor=0
-   : > overall-before.jsonl
+   : > overall-before.jsonl.tmp
+   pages=0
    while :; do
-     page=$(curl -s -X POST "$UPSTASH_VECTOR_REST_URL/namespace/overall/range" \
+     page=$(curl -fsS -X POST "$UPSTASH_VECTOR_REST_URL/namespace/overall/range" \
        -H "Authorization: Bearer $UPSTASH_VECTOR_REST_TOKEN" \
        -H "Content-Type: application/json" \
        -d "{\"cursor\":\"$cursor\",\"limit\":100,\"includeMetadata\":true}")
-     echo "$page" | jq -c '.result.vectors[]' >> overall-before.jsonl
+     echo "$page" | jq -e '.result.vectors' >/dev/null || { echo "スナップショット取得に失敗しました（応答が不正です）" >&2; exit 1; }
+     echo "$page" | jq -c '.result.vectors[]' >> overall-before.jsonl.tmp || { echo "スナップショット取得に失敗しました" >&2; exit 1; }
+     pages=$((pages + 1))
      cursor=$(echo "$page" | jq -r '.result.nextCursor // empty')
      [ -z "$cursor" ] && break
    done
+   if [ "$pages" -eq 0 ] || [ ! -s overall-before.jsonl.tmp ]; then
+     echo "スナップショットが空です（取得失敗か記録 0 件）。記録が 0 件であることを別途確認してください" >&2
+     exit 1
+   fi
+   mv overall-before.jsonl.tmp overall-before.jsonl
    ```
+
+   - 取得に失敗した場合はその場で停止し、空または途中までのファイルを有効なスナップショット
+     として残さないこと（`curl -fsS` で HTTP エラーを検出し、`jq` の失敗でも停止する）。
+     切替後の `overall-after.jsonl` も同じ方法（ファイル名だけ置き換え）で取得する。
 
    - 比較項目は `overall` メタデータの全フィールド（名称・生産者・産地・ヴィンテージ・色・
      画像 URL・インポーター・購入店舗・外観/香り/味わいの用語・recordedAt）とし、切替後に同じ
@@ -119,7 +135,8 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
      diff <(jq -s -S 'sort_by(.id)' overall-before.jsonl) <(jq -s -S 'sort_by(.id)' overall-after.jsonl)
      ```
 
-     件数と内容の両方が一致すること（SC-004）。
+     切替後の検証で `record_wine` を実行して作成したレコード（手順 4 参照）1 件の追加を除き、
+     件数と内容の両方が一致すること（SC-004・データ損失 0 件）。
    - 補助として `search_wines` でも件数を確認する: 色（記録に存在する色すべて）を条件に色別に
      検索し、各検索で `limit` に総数を十分上回る値（例: 1000、上限なし）を指定する。色別件数の
      合計を総数とし、切替前後で一致すること。ただし `search_wines` は条件なしの要求を拒否し、
@@ -132,11 +149,20 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
    - ChatGPT: 同上。
    - DCR のみ対応クライアント（例: MCP Inspector / mcp-remote）: 動的登録で接続できること。
    - Muse カスタム接続: 資格情報の手入力なしで接続できること。
-4. 手順 0 のスナップショット（`overall` メタデータ全件）と切替後を `wineId` ごとに照合し、件数と内容が一致すること（SC-004）。
+   - 4 ツール（preview_record / record_wine / get_jsa_taxonomy / search_wines）がすべて
+     実行できること、旧 Auth0 発行トークンが拒否されること（SC-003）。`record_wine` で
+     作成したレコードの `wineId` を控えておく（手順 4 の照合で差分として許容するため）。
+4. 手順 0 のスナップショット（`overall` メタデータ全件）と切替後を `wineId` ごとに照合する
+   （SC-004）。diff の差分が、手順 3 で `record_wine` を実行して作成したレコードの `wineId`
+   の追加のみであることを確認する。手順 0 から照合までの間に通常利用による書き込みがあった
+   場合は、その `wineId` も同様に控え、差分に含まれることを確認する。それ以外の差分があれば
+   データ不整合として調査する。
 5. WorkOS ダッシュボードの Users → Export CSV でプロフィールが取得できることを確認する
    （SC-006 の実地確認。パスワードハッシュはサポート依頼経路の存在を公式ドキュメントで再確認）。
 6. **ロールバック**: 問題があれば Production の `OAUTH_ISSUER_BASE_URL` を Auth0 issuer に
-   戻して再デプロイする（Auth0 は Phase D まで温存）。その後、各クライアントで Auth0 への
+   戻して再デプロイする（Auth0 は Phase D まで温存）。ロールバックは Phase D の撤去開始前まで
+   可能であり、撤去後に Auth0 資産を削除してしまうと issuer の復元だけでは復旧できないため、
+   撤去前の安定稼働確認（Phase D 手順 1）を必ず行うこと。その後、各クライアントで Auth0 への
    **再接続**を行い、ツールが実行できることを確認する（Phase C で再接続したクライアントは
    WorkOS のトークンを保持しており、issuer を戻すと 401 で拒否されるため、再接続が必須）。
    - 改名前のコード（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE` を読む版）へ再デプロイする

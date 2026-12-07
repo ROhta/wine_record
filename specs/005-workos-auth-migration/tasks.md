@@ -58,7 +58,7 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 - [ ] T007 [US2] `src/config.ts` の zod スキーマ・superRefine（片方のみチェック）・`Config.auth` への写像を新名へ改名する（型と検証セマンティクスは不変・D2）
 - [ ] T008 [US2] `src/auth/tokenVerifier.ts` の `createAuth0Verifier` を `createOAuthVerifier` へ改名し、コメントの Auth0 表記を汎用化する。呼び出し側（`src/server.ts`）も追随させる。検証ロジック・401 挙動・PRM 生成は変更しない（D3）
 - [ ] T009 （条件付き）[US2] T003 で「Discovery から JWKS を引けない」と判定した場合のみ、`src/auth/tokenVerifier.ts` の `auth(...)` を Discovery を使わない構成（`issuerBaseURL` を外し、`issuer` と `jwksUri` を明示指定）へ変更する。検証ロジックと 401 挙動が変わらないことを T006 のテストで確認する
-- [ ] T010 [P] `.env.example` を新 env 名と WorkOS 前提の説明に更新する
+- [ ] T010 [P] `.env.example` を新 env 名と WorkOS 前提の説明に更新する。あわせてローカルの `.env` の旧変数 2 つ（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）も新名へ書き換える。旧名のみを設定したまま改名後のコードを動かすと `config.auth` が `null` になり `/mcp` の認証ゲートが無効化されるため（D2 は旧名へのフォールバックを設けない）
 - [ ] T011 [P] `docs/guide/connect-claude.md` の env 名言及を新名へ追随させる（接続手順の最終形への書き換えは Phase D の T039）
 - [ ] T012 [P] `docs/guide/getting-started.md` に `AUTH0_*` の言及があれば新名へ追随させる
 - [ ] T013 [P] 憲章の MINOR 改定を行う: `.specify/memory/constitution.md` の原則 VI に例外条項（「プロバイダが宣言的管理手段を提供しない設定については、目標状態を contracts に正本として記録し、手順書と公開メタデータの実測で準拠を検証する」旨）を追加し、バージョンを 1.1.0 → 1.2.0 へ上げ、変更影響レポートを追記する（D1）。plan.md の方針どおり Phase A の PR スタックに含める
@@ -88,12 +88,12 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 - [ ] T018 [US1] staging 環境: 同じ Configuration の **MCP resource indicators** で `https://wine-record-git-005-workos-auth-migration-rohta.vercel.app/mcp` を登録し、「…」メニューから **Set as default** を選ぶ（FR-003・contracts §2）
 - [ ] T019 [US1] staging 環境: AuthKit の認証方法で **メールアドレス + パスワード** を有効化する。オーナーのアカウントは公開サインアップを使わずダッシュボードから管理者作成し、サインアップは無効のままにする。オーナー以外のユーザーを追加する場合も招待または管理者作成に限る（FR-008 / FR-013・contracts §3）。Organizations は作成しない（FR-012(b)）
 - [ ] T020 [US1] production 環境: T017〜T019 と同じ設定を行う。Resource Indicator は `https://wine-record-rohta.vercel.app/mcp` を登録しデフォルトに指定する（contracts §2）
-- [ ] T021 （条件付き）公開サインアップで初期登録した場合のみ、両環境で: サインアップを無効化したうえでダッシュボードの **Users 一覧を確認し、オーナー以外のアカウントがあれば削除する**。あわせて未登録のメールアドレスでサインアップできないことを確認する（FR-013・D7）
+- [ ] T021 （条件付き）公開サインアップで初期登録した場合のみ、両環境で: サインアップを無効化したうえでダッシュボードの **Users 一覧を確認し、未承認のアカウントだけを削除する**。招待または管理者作成による承認済み利用者（T019）は残す。あわせて未登録のメールアドレスでサインアップできないことを確認する（FR-013・D7）
 - [ ] T022 [US1] 両環境で認可サーバーメタデータを再実測し、`registration_endpoint` の存在と `client_id_metadata_document_supported: true` を含め、contracts §4 の期待値全項目と一致することを記録する（D1 のドリフト検出の初回実施）
 
 ### プレビュー側設定
 
-- [ ] T023 Vercel の Preview 環境変数（ブランチ `005-workos-auth-migration` 限定）に `OAUTH_ISSUER_BASE_URL` = staging issuer、`OAUTH_AUDIENCE` = `https://wine-record-git-005-workos-auth-migration-rohta.vercel.app/mcp` を設定し、対象ブランチのプレビューを再デプロイする（D4）
+- [ ] T023 [US1] Vercel の Preview 環境変数（ブランチ `005-workos-auth-migration` 限定）に `OAUTH_ISSUER_BASE_URL` = staging issuer、`OAUTH_AUDIENCE` = `https://wine-record-git-005-workos-auth-migration-rohta.vercel.app/mcp` を設定し、対象ブランチのプレビューを再デプロイする（D4）
 
 ### プレビュー検証（受け入れ）
 
@@ -115,14 +115,14 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 **依存**: Phase 3（Phase B）のプレビュー検証がすべて合格した後にのみ開始する。Auth0 はこの Phase の間も撤去しない（FR-009）。
 
 - [ ] T028 [US2] **切替前のスナップショット**を取得する: Upstash Vector の `overall` namespace から REST API で全メタデータを `overall-before.jsonl` に保存する（quickstart Phase C 手順 0 のスクリプトどおり。比較項目はメタデータの全フィールド）。補助として `search_wines` の色別検索（各検索で `limit` に総数を十分上回る値を指定）でも件数を確認する（SC-004）
-- [ ] T029 Vercel Production の `OAUTH_ISSUER_BASE_URL` を WorkOS production issuer に変更する（`OAUTH_AUDIENCE` は不変）。再デプロイする
+- [ ] T029 [US1] Vercel Production の `OAUTH_ISSUER_BASE_URL` を WorkOS production issuer に変更する（`OAUTH_AUDIENCE` は不変）。再デプロイする
 - [ ] T030 [US2] 本番 PRM が production issuer を指すこと、未認証 `POST /mcp` が 401 + `WWW-Authenticate` を返すことを確認する（contracts §5 と照合）
 - [ ] T031 [US1] 実クライアントで再接続を検証する（SC-001）: Claude（CIMD）と ChatGPT は「URL 登録 → ログイン → 同意」のみで接続できること、DCR のみ対応クライアント（例: MCP Inspector / mcp-remote）は動的登録で接続できること。いずれも手作業の資格情報発行・入力が 0 件であること
 - [ ] T032 [US3] Muse のカスタム接続で、資格情報の手入力なしに接続できることを確認する（SC-002）
-- [ ] T033 [US1] [US2] 本番で 4 ツールすべての実行が成功すること、旧 Auth0 発行トークンが拒否されることを確認する（SC-003・US2 シナリオ 3）
-- [ ] T034 [US2] **スナップショットの照合**: 切替後に同じ方法で `overall-after.jsonl` を取得し、`wineId` ごとに `overall-before.jsonl` と diff して、件数と内容の両方が一致することを確認する（SC-004）
-- [ ] T035 WorkOS ダッシュボードの Users → Export CSV でプロフィール情報が取得できることを確認し、パスワードハッシュの取得経路（サポート依頼）が公式ドキュメント「Export users from WorkOS」で裏付けられていることを再確認する（SC-006・FR-012(a)）
-- [ ] T036 （条件付き・問題発生時のみ）**ロールバック**を実施する: Production の `OAUTH_ISSUER_BASE_URL` を Auth0 issuer に戻して再デプロイし、各クライアントで Auth0 への**再接続**を行いツールが実行できることを確認する（WorkOS トークンは 401 で拒否されるため再接続が必須）。改名前のコード（旧変数を読む版）へ再デプロイする場合は、その前に当該環境の旧変数 2 つ（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）を Auth0 の値で復元し、再デプロイ後は未認証の `POST /mcp` が 401 を返すことを確認する
+- [ ] T033 [US1] [US2] 本番で 4 ツールすべての実行が成功すること、旧 Auth0 発行トークンが拒否されることを確認する（SC-003・US2 シナリオ 3）。`record_wine` で作成したレコードの `wineId` を記録する（T034 の照合で差分として許容するため）
+- [ ] T034 [US2] **スナップショットの照合**: 切替後に同じ方法で `overall-after.jsonl` を取得し、`wineId` ごとに `overall-before.jsonl` と diff して、T033 で作成した検証用レコード 1 件の追加を除き、件数と内容の両方が一致することを確認する（SC-004・データ損失 0 件）。T028〜T034 の間に通常利用による書き込みがあった場合は、その `wineId` も同様に記録し、差分が記録済みの `wineId` の追加のみであることを確認する
+- [ ] T035 [US2] WorkOS ダッシュボードの Users → Export CSV でプロフィール情報が取得できることを確認し、パスワードハッシュの取得経路（サポート依頼）が公式ドキュメント「Export users from WorkOS」で裏付けられていることを再確認する（SC-006・FR-012(a)）
+- [ ] T036 [US2] （条件付き・問題発生時のみ、T038 の Auth0 撤去開始前まで）**ロールバック**を実施する: Production の `OAUTH_ISSUER_BASE_URL` を Auth0 issuer に戻して再デプロイし、各クライアントで Auth0 への**再接続**を行いツールが実行できることを確認する（WorkOS トークンは 401 で拒否されるため再接続が必須）。改名前のコード（旧変数を読む版）へ再デプロイする場合は、その前に当該環境の旧変数 2 つ（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）を Auth0 の値で復元し、再デプロイ後は未認証の `POST /mcp` が 401 を返すことを確認する
 
 **チェックポイント**: Phase C 完了 = 本番が WorkOS で稼働し、Auth0 はロールバック用にのみ残っている
 
@@ -163,7 +163,7 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 - **Phase 1**: T003 の D3 判定が T009（条件付きタスク）の実施要否を決める。Phase A のコード着手前に確定させる。
 - **Phase 2（Phase A）**: T004（env 先行設定）が全コード変更に先立つ**必須順序**。テスト（T005・T006 ★先行）→ 実装（T007・T008、条件付きで T009）→ ゲート（T014）→ 環境ごとの検証（T015）→ 旧名削除（T016）。T015 をその環境で確認するまで T016 でその環境の旧名を消してはならない。
 - **Phase 3（Phase B）**: 環境設定（T017〜T020）→ 条件付きの後片付け（T021）→ メタデータ照合（T022）→ プレビュー設定（T023）→ プレビュー検証（T024〜T027）。production 環境の設定（T020）は staging（T017〜T019）と手順が同じで、staging の結果を待たず並行実施も可能。
-- **Phase 4（Phase C）**: T028（スナップショット）は T029（切替）より必ず先。切替（T029）→ PRM 確認（T030）→ 再接続検証（T031・T032・T033）→ 照合（T034）・エクスポート確認（T035）。T036（ロールバック）は問題発生時のみ発動し、Phase D 完了までは常時可能。
+- **Phase 4（Phase C）**: T028（スナップショット）は T029（切替）より必ず先。切替（T029）→ PRM 確認（T030）→ 再接続検証（T031・T032・T033）→ 照合（T034）・エクスポート確認（T035）。T036（ロールバック）は問題発生時のみ発動し、T038（Auth0 撤去）の開始前まで可能。T038 で Auth0 資産を削除した後は issuer の復元だけでは復旧できないため、撤去前に T037 の安定稼働確認を必ず行うこと。
 - **Phase 5（Phase D）**: T037（安定稼働の確認）が T038（Terraform 撤去）の前提。T039 は T038 と並行可。T041 は撤去完了後。
 - **ユーザーストーリーの対応**: US1 は主に Phase 3・Phase 4、US2 は Phase 2・Phase 3・Phase 4 に分散（境界不変の回帰確認）、US3 は T032、US4 は Phase 5。各ストーリーの受け入れ確認は、対応する Phase の検証タスクで完結する。
 
