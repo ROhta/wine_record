@@ -18,9 +18,12 @@ WorkOS AuthKit（wine-record 専用環境、CIMD + DCR 有効）へ移行し、�
   staging 環境 + Vercel プレビューで検証」→ Phase C「本番切り替え（Vercel 本番 env の値を
   WorkOS production issuer へ）」→ Phase D「Auth0 資産の撤去」。各段階が独立にマージ・検証でき、
   Phase C までは env の値を戻すだけでロールバックできる。
-- **検証器は不変**: `createAuth0Verifier` は `auth({issuerBaseURL, audience})` の薄いラッパで
-  issuer 非依存。関数名を `createOAuthVerifier` へ改名するのみで、検証ロジック・401 挙動・
-  Protected Resource Metadata 生成は変更しない（FR-004/005/006・原則 I）。
+- **検証器の検証ロジックは不変**: `createAuth0Verifier` は `auth({issuerBaseURL, audience})` の
+  薄いラッパで issuer 非依存。原則として関数名を `createOAuthVerifier` へ改名するのみで、
+  検証ロジック・401 挙動・Protected Resource Metadata 生成は変更しない（FR-004/005/006・原則 I）。
+  唯一の例外として、AuthKit の Discovery から JWKS を引けない場合に限り、`auth(...)` の設定に
+  `jwksUri` を追加してよい（D3）。これは検証ロジックを変えない設定追加であり、採用した場合は
+  quickstart 手順 0 の実測で「JWKS を取得でき、実トークンの署名が検証できること」を確認する。
 - **環境変数の汎用化（D2）**: `AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE` →
   `OAUTH_ISSUER_BASE_URL` / `OAUTH_AUDIENCE`。後方互換エイリアスは置かない（単一ユーザー・
   段階移行で切替は原子的。YAGNI・原則 V）。
@@ -69,7 +72,7 @@ WorkOS AuthKit（wine-record 専用環境、CIMD + DCR 有効）へ移行し、�
 | IV. 意味的近さと構造的近さの分離 | 該当なし | 検索機能に変更なし |
 | V. 縦切り・YAGNI | ✅ 準拠 | Phase A（改名のみ）単体で「ベンダー名に依存しない設定」という価値が成立しマージ可能。エイリアス互換・WorkOS SDK 導入・Organizations 活用などの投機的一般化は入れない |
 | VI. インフラのコード化（IaC） | ⚠️ **例外として正当化**（複雑さの追跡に記録） | WorkOS の MCP 関連設定（CIMD/DCR・Resource Indicator）は宣言管理の手段が存在しない（D1）。目標状態を contracts に正本化し、メタデータ実測でドリフト検出する代替統制を置く。憲章は MINOR 改定（1.2.0）で例外条項を追加する。Auth0 撤去は従来どおり Terraform 経由 |
-| セキュリティ | ✅ 準拠 | シークレットは env（既存方針）。WorkOS API キーはサーバー実行時に不要（検証は JWKS 公開鍵のみ）ため新規シークレットを本番 env に追加しない。パスワードハッシュ等の資格情報は WorkOS が保持し、リポジトリ・ログに出ない |
+| セキュリティ | ✅ 準拠 | シークレットは env（既存方針）。WorkOS API キーはサーバー実行時に不要（検証は JWKS 公開鍵のみ）ため新規シークレットを本番 env に追加しない。パスワードハッシュ等の資格情報は WorkOS が保持し、リポジトリ・ログに出ない。サーバーが所有者判定をしない代わりに、公開サインアップを初期登録後に無効化して登録経路を認可境界とする（FR-013 / D7） |
 
 **設計後の再評価**: Phase 1 後も不変。原則 VI の例外は D1 の代替統制（目標状態の正本 + メタデータ実測）で
 補い、憲章改定 PR を実装と同一 PR スタックに含める。
@@ -81,7 +84,7 @@ WorkOS AuthKit（wine-record 専用環境、CIMD + DCR 有効）へ移行し、�
 ```text
 specs/005-workos-auth-migration/
 ├── plan.md              # このファイル
-├── research.md          # Phase 0（D1〜D6: IaC の扱い・env 改名・検証器流用・プレビュー構成・切替順序・スコープ）
+├── research.md          # Phase 0（D1〜D7: IaC の扱い・env 改名・検証器流用・プレビュー構成・切替順序・スコープ・サインアップ制限）
 ├── data-model.md        # Phase 1（設定エンティティ・WorkOS 環境構成・トークン/PRM の期待形）
 ├── quickstart.md        # Phase 1（WorkOS 設定手順と段階別の検証手順）
 ├── contracts/

@@ -5,22 +5,31 @@
 [plan.md](./plan.md) / [research.md](./research.md)。
 WorkOS 側の操作は公式ガイド（AuthKit MCP: https://workos.com/docs/authkit/mcp ）に基づく。
 
-## 手順 0. 前提確認（Discovery の実測・D3）
+## 手順 0. 前提確認（Discovery / JWKS の実測・D3）
 
-WorkOS アカウント作成後、staging 環境の AuthKit ドメインで次を確認する:
+WorkOS アカウント作成後、staging 環境の AuthKit ドメインで次を確認する。
+この段階では CIMD / DCR は未有効化のため、確認対象は Discovery と JWKS のみとする
+（`registration_endpoint` 等の登録機能の確認は Phase B の有効化後に行う）:
 
 ```sh
 curl -s https://<staging名>.authkit.app/.well-known/oauth-authorization-server | jq .
 curl -s https://<staging名>.authkit.app/.well-known/openid-configuration | jq .
+curl -s https://<staging名>.authkit.app/oauth2/jwks | jq .
 ```
 
-- AS メタデータが contracts §4 の期待値（`registration_endpoint` 等）を満たすこと。
-- `express-oauth2-jwt-bearer` が issuer から JWKS を引けること（openid-configuration の
-  `jwks_uri` が `https://<staging名>.authkit.app/oauth2/jwks` を指すこと）。引けない場合は
-  実装フェーズで `jwksUri` 明示指定に切り替える（research.md D3）。
+- openid-configuration の `jwks_uri` が `https://<staging名>.authkit.app/oauth2/jwks` を指し、
+  その URL から実際に JWKS（200 応答・`keys` が空でない）が取得できること。
+- `express-oauth2-jwt-bearer` が issuer の Discovery から JWKS を引ける見込みであること。
+  引けない場合は実装フェーズで `jwksUri` 明示指定に切り替える（research.md D3 / plan.md）。
+  実トークンの署名検証まで通す確認は Phase B のプレビュー検証（E2E）で行う。
 
 ## Phase A. 環境変数の汎用化のみ（値は Auth0 のまま）
 
+0. **【必須・実施順序】env を先に設定する**: 改名コードの push / マージは Vercel の自動デプロイを
+   起こす。新しい変数が未設定のデプロイでは `config.auth` が `null` になり、`/mcp` の認証ゲートが
+   無効化されてしまう（無認証で通る）。そのため、コードに触る前に Vercel の Production / Preview
+   へ新名（`OAUTH_ISSUER_BASE_URL` / `OAUTH_AUDIENCE`、値は Auth0 の issuer / audience のまま）を
+   追加しておくこと。
 1. **テスト先行（原則 II）**: `tests/unit/authConfig.test.ts` を新名
    （`OAUTH_ISSUER_BASE_URL` / `OAUTH_AUDIENCE`）へ書き換え、失敗を確認する。
 2. `src/config.ts` のスキーマ・superRefine・写像、`src/auth/tokenVerifier.ts` の
@@ -31,9 +40,9 @@ curl -s https://<staging名>.authkit.app/.well-known/openid-configuration | jq .
 npm run typecheck && npm run lint && npm run format:check && npm run test && npm run build
 ```
 
-4. Vercel: Production / Preview の env に新名（値は Auth0 の issuer / audience のまま）を追加し、
-   デプロイ後に旧名を削除する。
-5. **検証**: claude.ai の既存接続が従来どおり使えること（挙動不変の確認）。PRM の
+4. デプロイ後に旧名（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）を Vercel env から削除する。
+5. **検証**: 未認証の `POST /mcp` が 401 を返すこと（認証ゲートが有効なままであること）。
+   claude.ai の既存接続が従来どおり使えること（挙動不変の確認）。PRM の
    `authorization_servers` が Auth0 issuer のままであること。
 
 ## Phase B. WorkOS 並行セットアップ + プレビュー検証
@@ -48,7 +57,10 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
 4. 追加した Resource Indicator の「…」メニューから **Set as default** を選ぶ。
 5. AuthKit の認証方法で **メールアドレス + パスワード** を有効化し、オーナーのアカウントを
    作成する（production も同様）。
-6. 手順 0 の curl を両環境で再実行し、contracts §4 と一致することを記録する。
+6. **オーナーのアカウント作成後、AuthKit の公開サインアップを無効化する**（FR-013 / D7）。
+   未登録のメールアドレスでサインアップできないことを確認する。
+7. 手順 0 の curl を両環境で再実行し、`registration_endpoint` を含め contracts §4 と
+   一致することを記録する（登録機能の確認はこの有効化後が初回）。
 
 ### プレビュー側設定
 
@@ -63,11 +75,15 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
 2. 未認証 `POST /mcp` が 401 + `WWW-Authenticate` を返すこと。
 3. MCP Inspector（DCR）でプレビュー URL に接続 → ログイン/同意 → ツール一覧が取れること。
    取得したトークンの `aud` がプレビュー URL と一致すること（デコードして確認）。
-4. 4 ツール（preview_record / record_wine / get_jsa_taxonomy / search_wines）が実行できること。
-5. トークン無し・不正・期限切れの 3 ケースが拒否されること（US2）。
+4. **`resource` パラメータを省略するクライアントの経路**でも接続でき、発行トークンの `aud` が
+   プレビュー URL と一致すること（Resource Indicator のデフォルト指定が効いていることの検証・FR-003）。
+5. 4 ツール（preview_record / record_wine / get_jsa_taxonomy / search_wines）が実行できること。
+6. トークン無し・不正・期限切れの 3 ケースが拒否されること（US2）。
 
 ## Phase C. 本番切り替え
 
+0. **切替前のスナップショット**: 既存接続（Auth0）で `search_wines` の全件取得等により、
+   保存済みワイン記録の件数と内容（各記録の主要フィールド）を控えておく（SC-004 の照合用）。
 1. Vercel Production の `OAUTH_ISSUER_BASE_URL` を production issuer に変更する
    （`OAUTH_AUDIENCE` は不変）。再デプロイ。
 2. 本番 PRM が production issuer を指すこと、未認証が 401 になることを確認（contracts §5）。
@@ -76,11 +92,13 @@ npm run typecheck && npm run lint && npm run format:check && npm run test && npm
    - ChatGPT: 同上。
    - DCR のみ対応クライアント（例: MCP Inspector / mcp-remote）: 動的登録で接続できること。
    - Muse カスタム接続: 資格情報の手入力なしで接続できること。
-4. 移行前に記録したワイン件数と切替後が一致すること（SC-004）。
+4. 手順 0 のスナップショットと切替後を照合し、件数と内容が一致すること（SC-004）。
 5. WorkOS ダッシュボードの Users → Export CSV でプロフィールが取得できることを確認する
    （SC-006 の実地確認。パスワードハッシュはサポート依頼経路の存在を公式ドキュメントで再確認）。
 6. **ロールバック**: 問題があれば Production の `OAUTH_ISSUER_BASE_URL` を Auth0 issuer に
-   戻して再デプロイする（Auth0 は Phase D まで温存）。
+   戻して再デプロイする（Auth0 は Phase D まで温存）。その後、各クライアントで Auth0 への
+   **再接続**を行い、ツールが実行できることを確認する（Phase C で再接続したクライアントは
+   WorkOS のトークンを保持しており、issuer を戻すと 401 で拒否されるため、再接続が必須）。
 
 ## Phase D. Auth0 撤去（FR-010）
 
