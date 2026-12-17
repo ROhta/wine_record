@@ -5,7 +5,7 @@ import type {Request, RequestHandler, Response} from "express"
  * Bearer アクセストークン検証の抽象（注入可能なシーム）。
  *
  * MCP サーバーは OAuth 2.1 リソースサーバーとして、提示されたトークンを検証する。
- * 実体（Auth0）はトランスポート層の関心であり、テストではフェイク検証器を注入して
+ * 実体（認可サーバー）はトランスポート層の関心であり、テストではフェイク検証器を注入して
  * env / ネットワーク非依存でゲート挙動を検証する（憲章 II）。
  */
 
@@ -28,13 +28,13 @@ export interface TokenVerifier {
 	/**
 	 * 実際の Express リクエストを検証する。`Authorization` ヘッダの Bearer トークンを検証し、
 	 * 失敗時も例外を投げず `{ok:false}` を返す（秘匿情報を漏らさないため理由は分類のみ）。
-	 * 実 req を渡すことで、auth0 ミドルウェアが必要とする req のプロパティ
+	 * 実 req を渡すことで、検証ミドルウェアが必要とする req のプロパティ
 	 * （`is`/`app`/`protocol`/`query`/`body` 等）が揃い、合成 req の不足による誤判定を避ける。
 	 */
 	verify(req: Request): Promise<TokenVerifyResult>
 }
 
-/** JWT payload からスコープを取り出す（OAuth `scope` 文字列 / Auth0 `permissions` 配列）。 */
+/** JWT payload からスコープを取り出す（OAuth `scope` 文字列 / 認可サーバーの `permissions` 配列）。 */
 function extractScopes(payload: AuthResult["payload"] | undefined): string[] {
 	const scope = payload?.["scope"]
 	if (typeof scope === "string") return scope.split(" ").filter(Boolean)
@@ -54,7 +54,7 @@ export function createVerifierFromMiddleware(middleware: RequestHandler): TokenV
 	return {
 		verify(req) {
 			return new Promise<TokenVerifyResult>(resolve => {
-				// auth0 ミドルウェアは検証経路で res に書き込まない（成否いずれも next を呼ぶ）。
+				// 検証ミドルウェアは検証経路で res に書き込まない（成否いずれも next を呼ぶ）。
 				const res = {} as unknown as Response
 				const done = (err?: unknown): void => {
 					if (err !== undefined && err !== null) {
@@ -72,10 +72,10 @@ export function createVerifierFromMiddleware(middleware: RequestHandler): TokenV
 }
 
 /**
- * Auth0 を認可サーバーとする実体の検証器。`express-oauth2-jwt-bearer` の `auth()` を
+ * OIDC 認可サーバーを実体とする検証器。`express-oauth2-jwt-bearer` の `auth()` を
  * そのまま用い、RS256/JWKS・issuer・audience・exp を検証する（実トークン検証は CI ではなく
  * 実機 quickstart で担保）。
  */
-export function createAuth0Verifier(config: {issuerBaseUrl: string; audience: string}): TokenVerifier {
+export function createOAuthVerifier(config: {issuerBaseUrl: string; audience: string}): TokenVerifier {
 	return createVerifierFromMiddleware(auth({issuerBaseURL: config.issuerBaseUrl, audience: config.audience}))
 }

@@ -50,22 +50,22 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 
 ### テスト（★先行）
 
-- [ ] T005 [US2] `tests/unit/authConfig.test.ts` を新名（`OAUTH_ISSUER_BASE_URL` / `OAUTH_AUDIENCE`）へ書き換える（両方設定 / 両方未設定 / 片方のみの 3 ケース。エラーメッセージに含まれるフィールド名の期待値を含む）★先行・失敗を確認
-- [ ] T006 [P] [US2] PRM 生成・401 ゲートの既存テスト（`tests/` 配下）を確認し、PRM の `authorization_servers` が設定 issuer を指すこと等の期待値が新 env 名前提で成立するよう、必要な追随を行う ★先行・失敗を確認
+- [x] T005 [US2] `tests/unit/authConfig.test.ts` を新名（`OAUTH_ISSUER_BASE_URL` / `OAUTH_AUDIENCE`）へ書き換える（両方設定 / 両方未設定 / 片方のみの 3 ケース。エラーメッセージに含まれるフィールド名の期待値を含む）★先行・失敗を確認
+- [x] T006 [P] [US2] PRM 生成・401 ゲートの既存テスト（`tests/` 配下）を確認し、PRM の `authorization_servers` が設定 issuer を指すこと等の期待値が新 env 名前提で成立するよう、必要な追随を行う ★先行・失敗を確認
 
 ### 実装
 
-- [ ] T007 [US2] `src/config.ts` の zod スキーマ・superRefine（片方のみチェック）・`Config.auth` への写像を新名へ改名する（型と検証セマンティクスは不変・D2）
-- [ ] T008 [US2] `src/auth/tokenVerifier.ts` の `createAuth0Verifier` を `createOAuthVerifier` へ改名し、コメントの Auth0 表記を汎用化する。呼び出し側（`src/server.ts`）も追随させる。検証ロジック・401 挙動・PRM 生成は変更しない（D3）
+- [x] T007 [US2] `src/config.ts` の zod スキーマ・superRefine（片方のみチェック）・`Config.auth` への写像を新名へ改名する（型と検証セマンティクスは不変・D2）
+- [x] T008 [US2] `src/auth/tokenVerifier.ts` の `createAuth0Verifier` を `createOAuthVerifier` へ改名し、コメントの Auth0 表記を汎用化する。呼び出し側（`src/server.ts`）も追随させる。検証ロジック・401 挙動・PRM 生成は変更しない（D3）
 - [ ] T009 （条件付き）[US2] T003 で「Discovery から JWKS を引けない」と判定した場合のみ、`src/auth/tokenVerifier.ts` の `auth(...)` を Discovery を使わない構成（`issuerBaseURL` を外し、`issuer` と `jwksUri` を明示指定）へ変更する。検証ロジックと 401 挙動が変わらないことを T006 のテストで確認する
-- [ ] T010 [P] `.env.example` を新 env 名と WorkOS 前提の説明に更新する。あわせてローカルの `.env` の旧変数 2 つ（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）も新名へ書き換える。旧名のみを設定したまま改名後のコードを動かすと `config.auth` が `null` になり `/mcp` の認証ゲートが無効化されるため（D2 は旧名へのフォールバックを設けない）
-- [ ] T011 [P] `docs/guide/connect-claude.md` の env 名言及を新名へ追随させる（接続手順の最終形への書き換えは Phase D の T039）
-- [ ] T012 [P] `docs/guide/getting-started.md` に `AUTH0_*` の言及があれば新名へ追随させる
-- [ ] T013 [P] 憲章の MINOR 改定を行う: `.specify/memory/constitution.md` の原則 VI に例外条項（「プロバイダが宣言的管理手段を提供しない設定については、目標状態を contracts に正本として記録し、手順書と公開メタデータの実測で準拠を検証する」旨）を追加し、バージョンを 1.1.0 → 1.2.0 へ上げ、変更影響レポートを追記する（D1）。plan.md の方針どおり Phase A の PR スタックに含める
+- [x] T010 [P] `.env.example` を新 env 名と WorkOS 前提の説明に更新する。あわせてローカルの `.env` の旧変数 2 つ（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）も新名へ書き換える。旧名のみを設定したまま改名後のコードを動かすと `config.auth` が `null` になり `/mcp` の認証ゲートが無効化されるため（D2 は旧名へのフォールバックを設けない）
+- [x] T011 [P] `docs/guide/connect-claude.md` の env 名言及を新名へ追随させる（接続手順の最終形への書き換えは Phase D の T039）
+- [x] T012 [P] `docs/guide/getting-started.md` に `AUTH0_*` の言及があれば新名へ追随させる
+- [x] T013 [P] 憲章の MINOR 改定を行う: `.specify/memory/constitution.md` の原則 VI に例外条項（「プロバイダが宣言的管理手段を提供しない設定については、目標状態を contracts に正本として記録し、手順書と公開メタデータの実測で準拠を検証する」旨）を追加し、バージョンを 1.1.0 → 1.2.0 へ上げ、変更影響レポートを追記する（D1）。plan.md の方針どおり Phase A の PR スタックに含める
 
 ### 検証と env の後片付け
 
-- [ ] T014 全ゲート（`npm run typecheck && npm run lint && npm run format:check && npm run test && npm run build`）が緑であることを確認する
+- [x] T014 全ゲート（`npm run typecheck && npm run lint && npm run format:check && npm run test && npm run build`）が緑であることを確認する
 - [ ] T015 [US2] デプロイ後に**環境ごと**に検証する: 未認証の `POST /mcp` が 401 を返すこと（認証ゲートが有効なままであること）、PRM の `authorization_servers` が Auth0 issuer のままであること、claude.ai の既存接続が従来どおり使えること（Production / Preview それぞれ）
 - [ ] T016 [US2] 旧名（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）を**環境ごと**に削除する。対象環境で T015 の検証が確認できてから、その環境の旧名だけを削除する（Preview のデプロイ完了をもって Production の旧名を消さない）
 
