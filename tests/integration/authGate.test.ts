@@ -1,4 +1,4 @@
-import {describe, it, expect} from "vitest"
+import {describe, it, expect} from "vite-plus/test"
 import type {AddressInfo} from "node:net"
 import type {Server} from "node:http"
 import {Client} from "@modelcontextprotocol/sdk/client/index.js"

@@ -1,4 +1,4 @@
-import {describe, it, expect} from "vitest"
+import {describe, it, expect} from "vite-plus/test"
 import {validateRecordInput} from "../../src/domain/recordInput.js"
 import type {ExpressionTaxonomy} from "../../src/domain/taxonomy.js"
 

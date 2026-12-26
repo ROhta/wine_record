@@ -1,4 +1,4 @@
-import {describe, it, expect} from "vitest"
+import {describe, it, expect} from "vite-plus/test"
 import type {AddressInfo} from "node:net"
 import {createApp, type McpServerDeps} from "../../src/server.js"
 

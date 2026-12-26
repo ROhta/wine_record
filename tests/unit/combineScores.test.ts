@@ -1,4 +1,4 @@
-import {describe, it, expect} from "vitest"
+import {describe, it, expect} from "vite-plus/test"
 import {combineScores} from "../../src/search/combineScores.js"
 import type {AspectWeights} from "../../src/search/searchQuery.js"
 

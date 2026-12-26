@@ -43,7 +43,7 @@ reviews:
   # 静的解析ツール連携（CodeRabbit 側で実行され、指摘がインラインコメントになる）。
   tools:
     eslint:
-      enabled: true # eslint.config.mjs を自動利用
+      enabled: false # Vite+（Oxlint）へ移行済み。eslint.config.mjs は存在しない
     actionlint:
       enabled: true # .github/workflows/ の検証
     gitleaks:

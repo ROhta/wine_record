@@ -1,4 +1,4 @@
-import {describe, it, expect} from "vitest"
+import {describe, it, expect} from "vite-plus/test"
 import {createRecordWine} from "../../src/tools/recordWine.js"
 import {makeFakeStore} from "../fixtures/vectorStore.js"
 import {makeRecordWineDeps} from "../fixtures/deps.js"

@@ -1,6 +1,6 @@
 ---
 description: wine_record の環境構築・開発コマンド
-applyTo: "**/{mise.toml,package.json,tsconfig.json,tsconfig.build.json,vitest.config.ts,.env.example,*.tf,*.tfvars}"
+applyTo: "**/{mise.toml,package.json,tsconfig.json,tsconfig.build.json,vite.config.ts,.env.example,*.tf,*.tfvars}"
 ---
 
 # 環境構築・開発
@@ -19,7 +19,7 @@ applyTo: "**/{mise.toml,package.json,tsconfig.json,tsconfig.build.json,vitest.co
 mise trust && mise install   # node / pnpm / terraform / apm を導入
 pnpm install
 cp .env.example .env   # UPSTASH_VECTOR_REST_URL / _TOKEN を設定（画像ストレージ変数は US3 用・任意）
-pnpm dev               # tsx watch（既定 :3000）
+pnpm dev               # vpx --watch（既定 :3000）
 ```
 
 - 埋め込みインデックスは `BAAI/bge-m3`（dense・1024 次元）で作成しておく。
@@ -28,14 +28,12 @@ pnpm dev               # tsx watch（既定 :3000）
 ## 品質ゲート（コミット前・CI と同一）
 
 ```bash
-pnpm run typecheck
-pnpm run lint
-pnpm run format:check
+pnpm run check
 pnpm test
 pnpm run build
 ```
 
-`pre-commit` フック（husky + lint-staged）がコミット時に `eslint --fix` + `prettier` を自動適用する。
+`pre-commit` フック（Vite+ の `.vite-hooks/` + `vp staged`）がコミット時に `vp lint --fix` + `vp fmt` を自動適用する。format / lint / 型チェックは Vite+（`vp check`、設定は `vite.config.ts`）に一本化されている。
 
 ## インフラ（Terraform）
 

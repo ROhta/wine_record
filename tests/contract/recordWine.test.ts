@@ -1,4 +1,4 @@
-import {describe, it, expect} from "vitest"
+import {describe, it, expect} from "vite-plus/test"
 import {makeServerDeps} from "../fixtures/deps.js"
 import {connectClient} from "../fixtures/mcp.js"
 
