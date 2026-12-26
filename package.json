@@ -9,7 +9,7 @@
 		"pnpm": ">=11"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.build.json",
+		"build": "vp build",
 		"typecheck": "vp check --no-fmt --no-lint",
 		"check": "vp check",
 		"test": "vp test run --passWithNoTests",
@@ -27,7 +27,6 @@
 		"@types/express": "^5.0.6",
 		"@types/node": "^26.6.6",
 		"@vercel/blob": "^2.8.2",
-		"typescript": "^6.0.3",
 		"vite-plus": "catalog:"
 	},
 	"dependencies": {

@@ -163,6 +163,16 @@ export default defineConfig({
 		sortPackageJson: false,
 		ignorePatterns: ["dist/", "node_modules/", "coverage/", ".specify/", ".claude/", ".remember/", "specs/", "docs/", "iac/", "data/", "*.md", "LICENSE", "pnpm-lock.yaml", "apm.lock.yaml"],
 	},
+	build: {
+		// 本番は Vercel のバックエンド検出が src/server.ts を直接バンドルする。
+		// この build はローカル起動（node dist/server.js）と CI ゲート用で、
+		// 宣言ファイルの利用者はいないため生成しない。依存は external のまま。
+		ssr: "src/server.ts",
+		outDir: "dist",
+		target: "es2023",
+		sourcemap: true,
+		minify: false,
+	},
 	test: {
 		globals: true,
 		environment: "node",

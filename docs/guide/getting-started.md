@@ -30,7 +30,7 @@ pnpm dev                     # vpx --watch で起動（既定 :3000）
 ## スクリプト
 
 ```bash
-pnpm build        # tsc -p tsconfig.build.json
+pnpm build        # vp build（SSR バンドル → dist/server.js）
 pnpm check        # vp check（format + lint + 型チェック）
 pnpm typecheck    # vp check --no-fmt --no-lint（型チェックのみ）
 pnpm test         # vp test run
