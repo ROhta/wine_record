@@ -173,3 +173,4 @@ CLAUDE.md
 
 # semgrep guardian フックの生成物・キャッシュ
 .semgrep/
+.vitest/

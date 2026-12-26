@@ -1,4 +1,4 @@
-import {describe, it, expect} from "vitest"
+import {describe, it, expect} from "vite-plus/test"
 import {createRecordWine} from "../../src/tools/recordWine.js"
 import {createPreviewRecord} from "../../src/tools/previewRecord.js"
 import {createGetJsaTaxonomy} from "../../src/tools/getJsaTaxonomy.js"

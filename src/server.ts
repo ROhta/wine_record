@@ -117,7 +117,11 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 		"record_wine",
 		{
 			title: "ワインを記録する",
-			description: "確認済みのワイン記録を永続化する。**ユーザーが内容を明示的に承認した後にのみ呼ぶこと**" + '（保存前の確認は preview_record で行う）。name は必須・非空、color は "white" または "red"、' + "各 *Terms は当該 color の JSA 語彙内のみ、imageUrl は自ストレージの https のみ。" + "検証に失敗した場合は保存せず、フィールド別エラーを返す。",
+			description:
+				"確認済みのワイン記録を永続化する。**ユーザーが内容を明示的に承認した後にのみ呼ぶこと**" +
+				'（保存前の確認は preview_record で行う）。name は必須・非空、color は "white" または "red"、' +
+				"各 *Terms は当該 color の JSA 語彙内のみ、imageUrl は自ストレージの https のみ。" +
+				"検証に失敗した場合は保存せず、フィールド別エラーを返す。",
 			inputSchema: recordWineInputSchema,
 		},
 		async (args): Promise<CallToolResult> => {
@@ -149,7 +153,20 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 			}
 			const p = result.preview
 			const region = regionToParts(p.region).join(" > ") || "—"
-			const text = ["以下の内容で保存します。誤りがあれば修正を指示してください。承認する場合のみ record_wine を呼びます。", `名前: ${p.name}`, `色: ${p.color}`, `生産者: ${p.producer ?? "—"}`, `産地: ${region}`, `ヴィンテージ: ${p.vintage ?? "—"}`, `輸入者: ${p.importer ?? "—"}`, `購入店: ${p.store ?? "—"}`, `外観: ${p.appearanceTerms.join(", ") || "—"}`, `香り: ${p.aromaTerms.join(", ") || "—"}`, `味わい: ${p.tasteTerms.join(", ") || "—"}`, `画像: ${p.imageUrl ?? "—"}`].join("\n")
+			const text = [
+				"以下の内容で保存します。誤りがあれば修正を指示してください。承認する場合のみ record_wine を呼びます。",
+				`名前: ${p.name}`,
+				`色: ${p.color}`,
+				`生産者: ${p.producer ?? "—"}`,
+				`産地: ${region}`,
+				`ヴィンテージ: ${p.vintage ?? "—"}`,
+				`輸入者: ${p.importer ?? "—"}`,
+				`購入店: ${p.store ?? "—"}`,
+				`外観: ${p.appearanceTerms.join(", ") || "—"}`,
+				`香り: ${p.aromaTerms.join(", ") || "—"}`,
+				`味わい: ${p.tasteTerms.join(", ") || "—"}`,
+				`画像: ${p.imageUrl ?? "—"}`,
+			].join("\n")
 			return {content: [{type: "text", text}], structuredContent: {preview: p}}
 		},
 	)
@@ -161,7 +178,11 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 		"get_jsa_taxonomy",
 		{
 			title: "JSA テイスティング用語を取得",
-			description: "外観・香り・味わいの定義済み表現語彙（JSA テイスティング用語）を返す。" + 'color は "white" または "red"（必須。白用/赤用で語彙が異なる）。category 指定で該当カテゴリのみ。' + "サブカテゴリ（清澄度・色調…）ごとに selectCount（試験での選択数の目安・参考情報）と terms を返す。" + "ユーザーはこの語彙からのみ表現を選ぶ（record_wine は語彙外を拒否する）。",
+			description:
+				"外観・香り・味わいの定義済み表現語彙（JSA テイスティング用語）を返す。" +
+				'color は "white" または "red"（必須。白用/赤用で語彙が異なる）。category 指定で該当カテゴリのみ。' +
+				"サブカテゴリ（清澄度・色調…）ごとに selectCount（試験での選択数の目安・参考情報）と terms を返す。" +
+				"ユーザーはこの語彙からのみ表現を選ぶ（record_wine は語彙外を拒否する）。",
 			inputSchema: {
 				color: z.string().optional().describe('"white" または "red"（必須）'),
 				category: z.string().optional().describe("appearance / aroma / taste（任意。未指定は全カテゴリ）"),
@@ -189,7 +210,10 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 		"search_wines",
 		{
 			title: "ワインを観点別に検索する",
-			description: "記録済みワインを、外観・香り・味わいの自然文表現で観点ごとに独立して意味検索し、産地・ヴィンテージ・色で構造的に絞り込む（読み取り専用）。" + "自然文（「外観は…味わいは…スペインの赤」）は呼び出し側で観点別の表現と構造条件に分解して渡すこと。" + "appearance/aroma/taste（観点表現）または region/vintage/color（構造条件）の最低ひとつが必須。weights で観点重み（>0・既定均等）、limit で件数（既定 10）。",
+			description:
+				"記録済みワインを、外観・香り・味わいの自然文表現で観点ごとに独立して意味検索し、産地・ヴィンテージ・色で構造的に絞り込む（読み取り専用）。" +
+				"自然文（「外観は…味わいは…スペインの赤」）は呼び出し側で観点別の表現と構造条件に分解して渡すこと。" +
+				"appearance/aroma/taste（観点表現）または region/vintage/color（構造条件）の最低ひとつが必須。weights で観点重み（>0・既定均等）、limit で件数（既定 10）。",
 			inputSchema: {
 				appearance: z.string().optional().describe("外観の表現（自然文・任意）"),
 				aroma: z.string().optional().describe("香りの表現（自然文・任意）"),
@@ -435,7 +459,7 @@ export function start(): void {
 	})
 }
 
-// 直接実行された場合のみ起動（`tsx watch src/server.ts` / `node dist/server.js`）
+// 直接実行された場合のみ起動（`vpx --watch src/server.ts` / `node dist/server.js`）
 if (process.argv[1] !== undefined && import.meta.url === `file://${process.argv[1]}`) {
 	start()
 }

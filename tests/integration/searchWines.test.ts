@@ -1,4 +1,4 @@
-import {describe, it, expect} from "vitest"
+import {describe, it, expect} from "vite-plus/test"
 import {createSearchWines} from "../../src/search/searchWines.js"
 import {makeSearchStore} from "../fixtures/vectorStore.js"
 import type {Metadata, VectorStore} from "../../src/storage/vectorStore.js"

@@ -54,12 +54,12 @@ wine_record は、ラベル写真からワインを記録するリモート MCP 
 - **Dependabot version updates**（[`.github/dependabot.yml`](dependabot.yml)）で npm・GitHub Actions・Terraform の 3 エコシステムを更新します。グループ化（1 エコシステム = 1 PR）・`cooldown`（新リリースを一定期間待つ）・`labels: dependencies` を設定しています。
 - **GitHub Actions は commit SHA で固定**します（リポジトリポリシー `sha_pinning_required`）。Dependabot は SHA とバージョンコメントを合わせて更新するため、pin の形式は保たれます。
 - `npm ci` により、lockfile ベースで再現性のあるインストールを行います。
-- **厳格な型付け**（`@tsconfig/strictest` + `typescript-eslint`）により、型レベルの誤りを CI で検出します。
+- **厳格な型付け**（`@tsconfig/strictest` + Vite+ の型チェック）により、型レベルの誤りを CI で検出します。
 
 ### 7. CI・変更管理
 
-- **CI**（[`.github/workflows/ci.yml`](workflows/ci.yml)）は `permissions: contents: read`（最小権限）で動作し、`concurrency` で古いジョブをキャンセルしつつ、品質ゲート（`typecheck`・`lint`・`format:check`・`test`・`build`）を push と PR で実行します。
-- **pre-commit フック**（husky + lint-staged）が、コミット時に `eslint --fix` と `prettier` を適用します。
+- **CI**（[`.github/workflows/ci.yml`](workflows/ci.yml)）は `permissions: contents: read`（最小権限）で動作し、`concurrency` で古いジョブをキャンセルしつつ、品質ゲート（`check`（format・lint・型チェック）・`test`・`build`）を push と PR で実行します。
+- **pre-commit フック**（Vite+ の `.vite-hooks/` + `vp staged`）が、コミット時に `vp lint --fix` と `vp fmt` を適用します。
 - 変更は PR 経由でレビュー（GitHub Copilot code review）を通して取り込む運用です（※下記「現状の制約」も参照）。
 
 ### 8. インフラ（IaC）

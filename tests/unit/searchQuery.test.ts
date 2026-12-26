@@ -1,4 +1,4 @@
-import {describe, it, expect} from "vitest"
+import {describe, it, expect} from "vite-plus/test"
 import {validateSearchQuery} from "../../src/search/searchQuery.js"
 
 describe("validateSearchQuery（FR-009 境界検証）", () => {

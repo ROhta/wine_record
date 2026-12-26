@@ -1,4 +1,4 @@
-import {describe, it, expect} from "vitest"
+import {describe, it, expect} from "vite-plus/test"
 import {buildOverallText, buildOverallUpsert} from "../../src/storage/recordMapping.js"
 import type {WineRecord} from "../../src/domain/wineRecord.js"
 

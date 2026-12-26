@@ -1,4 +1,4 @@
-import {describe, it, expect} from "vitest"
+import {describe, it, expect} from "vite-plus/test"
 import {validateRecordInput} from "../../src/domain/recordInput.js"
 import {testTaxonomy as tax} from "../fixtures/taxonomy.js"
 import {allowedImageBaseUrl as BASE} from "../fixtures/deps.js"

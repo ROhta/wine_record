@@ -20,7 +20,7 @@ AI エージェント（Claude モバイル / web）を通じて、ラベル写�
 mise trust && mise install   # mise.toml の node / pnpm / terraform / apm を導入
 pnpm install                 # 依存をインストール
 cp .env.example .env         # UPSTASH_VECTOR_REST_URL / _TOKEN を設定（画像ストレージは任意・US3 用）
-pnpm dev                     # tsx watch で起動（既定 :3000）
+pnpm dev                     # vpx --watch で起動（既定 :3000）
 ```
 
 - mise はシェルで有効化（`mise activate` を rc に追加）するか、各コマンドを `mise exec -- <cmd>` で実行する。
@@ -30,9 +30,10 @@ pnpm dev                     # tsx watch で起動（既定 :3000）
 ## スクリプト
 
 ```bash
-pnpm build        # tsc -p tsconfig.build.json
-pnpm typecheck    # tsc --noEmit
-pnpm test         # vitest run
-pnpm lint         # eslint
-pnpm format       # prettier --write
+pnpm build        # vp build（SSR バンドル → dist/server.js）
+pnpm check        # vp check（format + lint + 型チェック）
+pnpm typecheck    # vp check --no-fmt --no-lint（型チェックのみ）
+pnpm test         # vp test run
+pnpm lint         # vp lint
+pnpm format       # vp fmt
 ```

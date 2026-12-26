@@ -1,4 +1,4 @@
-import {describe, it, expect} from "vitest"
+import {describe, it, expect} from "vite-plus/test"
 import {normalizeVintage} from "../../src/domain/vintage.js"
 
 describe("normalizeVintage", () => {

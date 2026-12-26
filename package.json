@@ -9,43 +9,25 @@
 		"pnpm": ">=11"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.build.json",
-		"typecheck": "tsc --noEmit",
-		"test": "vitest run --passWithNoTests",
-		"test:watch": "vitest",
-		"lint": "eslint .",
-		"format": "prettier --write .",
-		"format:check": "prettier --check .",
-		"dev": "tsx watch src/server.ts",
-		"prepare": "husky"
-	},
-	"lint-staged": {
-		"*.{ts,mjs,cjs}": [
-			"eslint --fix",
-			"prettier --write"
-		],
-		"*.{json,md,yml,yaml}": [
-			"prettier --write"
-		]
+		"build": "vp build",
+		"typecheck": "vp check --no-fmt --no-lint",
+		"check": "vp check",
+		"test": "vp test run --passWithNoTests",
+		"test:watch": "vp test",
+		"lint": "vp lint .",
+		"format": "vp fmt .",
+		"format:check": "vp fmt --check .",
+		"dev": "vpx --watch src/server.ts",
+		"prepare": "vp config"
 	},
 	"license": "GPL-3.0",
 	"devDependencies": {
-		"@eslint/js": "^10.0.1",
 		"@modelcontextprotocol/ext-apps": "^2.1.0",
 		"@tsconfig/strictest": "^2.0.8",
 		"@types/express": "^5.0.6",
 		"@types/node": "^26.6.6",
 		"@vercel/blob": "^2.8.2",
-		"eslint": "^10.14.0",
-		"eslint-config-prettier": "^10.1.8",
-		"globals": "^17.14.0",
-		"husky": "^9.1.7",
-		"lint-staged": "^17.6.0",
-		"prettier": "^3.9.10",
-		"tsx": "^4.23.15",
-		"typescript": "^6.0.3",
-		"typescript-eslint": "^8.72.1",
-		"vitest": "^5.0.5"
+		"vite-plus": "catalog:"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "^1.32.2",
