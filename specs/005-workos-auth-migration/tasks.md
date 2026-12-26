@@ -46,7 +46,7 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 
 ### env の先行設定（必須順序）
 
-- [ ] T004 **コードに触る前に**、Vercel の Production / Preview の env に新名（`OAUTH_ISSUER_BASE_URL` / `OAUTH_AUDIENCE`、値は Auth0 の issuer / audience のまま）を追加する。新しい変数が未設定のまま改名コードがデプロイされると `config.auth` が `null` になり、`/mcp` の認証ゲートが無効化されるため、この順序を崩してはならない
+- [x] T004 **コードに触る前に**、Vercel の Production / Preview の env に新名（`OAUTH_ISSUER_BASE_URL` / `OAUTH_AUDIENCE`、値は Auth0 の issuer / audience のまま）を追加する。新しい変数が未設定のまま改名コードがデプロイされると `config.auth` が `null` になり、`/mcp` の認証ゲートが無効化されるため、この順序を崩してはならない
 
 ### テスト（★先行）
 
@@ -66,8 +66,8 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 ### 検証と env の後片付け
 
 - [x] T014 全ゲート（`npm run typecheck && npm run lint && npm run format:check && npm run test && npm run build`）が緑であることを確認する
-- [ ] T015 [US2] デプロイ後に**環境ごと**に検証する: 未認証の `POST /mcp` が 401 を返すこと（認証ゲートが有効なままであること）、PRM の `authorization_servers` が Auth0 issuer のままであること、claude.ai の既存接続が従来どおり使えること（Production / Preview それぞれ）
-- [ ] T016 [US2] 旧名（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）を**環境ごと**に削除する。対象環境で T015 の検証が確認できてから、その環境の旧名だけを削除する（Preview のデプロイ完了をもって Production の旧名を消さない）
+- [x] T015 [US2] デプロイ後に**環境ごと**に検証する: 未認証の `POST /mcp` が 401 を返すこと（認証ゲートが有効なままであること）、PRM の `authorization_servers` が Auth0 issuer のままであること、claude.ai の既存接続が従来どおり使えること（Production / Preview それぞれ）
+- [x] T016 [US2] 旧名（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）を**環境ごと**に削除する。対象環境で T015 の検証が確認できてから、その環境の旧名だけを削除する（Preview のデプロイ完了をもって Production の旧名を消さない）
 
 **チェックポイント**: Phase A 完了 = ベンダー名に依存しない設定になり、認証の挙動は移行前と完全に同一
 
