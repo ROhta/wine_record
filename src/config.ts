@@ -16,20 +16,20 @@ const EnvSchema = z
 		R2_SECRET_ACCESS_KEY: z.string().optional(),
 		R2_BUCKET: z.string().optional(),
 		R2_PUBLIC_BASE_URL: z.string().optional(),
-		// Auth0（MCP コネクタ OAuth・US 002）。両方設定で認証 ON / 両方未設定で OFF（ローカル/テスト）。
+		// 認可サーバー（MCP コネクタ OAuth・US 002）。両方設定で認証 ON / 両方未設定で OFF（ローカル/テスト）。
 		// 片方のみは設定ミスとして下の superRefine で弾く（欠落フィールド名のみを返す）。
-		AUTH0_ISSUER_BASE_URL: z.string().optional(),
-		AUTH0_AUDIENCE: z.string().optional(),
+		OAUTH_ISSUER_BASE_URL: z.string().optional(),
+		OAUTH_AUDIENCE: z.string().optional(),
 		// Vercel Cron が Authorization: Bearer で送る共有秘密。未設定なら /cron/keepalive は無効（404）。
 		CRON_SECRET: z.string().optional(),
 		PORT: z.coerce.number().int().positive().default(3000),
 	})
 	.superRefine((e, ctx) => {
-		if (e.AUTH0_ISSUER_BASE_URL && !e.AUTH0_AUDIENCE) {
-			ctx.addIssue({code: "custom", path: ["AUTH0_AUDIENCE"], message: "required when AUTH0_ISSUER_BASE_URL is set"})
+		if (e.OAUTH_ISSUER_BASE_URL && !e.OAUTH_AUDIENCE) {
+			ctx.addIssue({code: "custom", path: ["OAUTH_AUDIENCE"], message: "required when OAUTH_ISSUER_BASE_URL is set"})
 		}
-		if (e.AUTH0_AUDIENCE && !e.AUTH0_ISSUER_BASE_URL) {
-			ctx.addIssue({code: "custom", path: ["AUTH0_ISSUER_BASE_URL"], message: "required when AUTH0_AUDIENCE is set"})
+		if (e.OAUTH_AUDIENCE && !e.OAUTH_ISSUER_BASE_URL) {
+			ctx.addIssue({code: "custom", path: ["OAUTH_ISSUER_BASE_URL"], message: "required when OAUTH_AUDIENCE is set"})
 		}
 	})
 
@@ -48,9 +48,9 @@ export interface Config {
 		publicBaseUrl: string
 	}
 	/**
-	 * MCP コネクタ OAuth 認証（Auth0・US 002）。
+	 * MCP コネクタ OAuth 認証（認可サーバー・US 002）。
 	 * `null` なら認証 OFF（ローカル/テスト）。本番は必ず設定する。
-	 * `issuerBaseUrl`=Auth0 テナント発行者 URL、`audience`=API Identifier（= 正規 MCP URL）。
+	 * `issuerBaseUrl`=認可サーバーの発行者 URL、`audience`=API Identifier（= 正規 MCP URL）。
 	 */
 	auth: {issuerBaseUrl: string; audience: string} | null
 	/**
@@ -81,7 +81,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 			bucket: e.R2_BUCKET ?? null,
 			publicBaseUrl: e.R2_PUBLIC_BASE_URL ?? "",
 		},
-		auth: e.AUTH0_ISSUER_BASE_URL && e.AUTH0_AUDIENCE ? {issuerBaseUrl: e.AUTH0_ISSUER_BASE_URL, audience: e.AUTH0_AUDIENCE} : null,
+		auth: e.OAUTH_ISSUER_BASE_URL && e.OAUTH_AUDIENCE ? {issuerBaseUrl: e.OAUTH_ISSUER_BASE_URL, audience: e.OAUTH_AUDIENCE} : null,
 		cronSecret: e.CRON_SECRET || null,
 		port: e.PORT,
 	}

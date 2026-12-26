@@ -42,8 +42,8 @@
 ローカル `.env`（gitignore 済み）と Vercel 環境変数の両方に設定（リポジトリに literal を置かない）:
 
 ```
-AUTH0_ISSUER_BASE_URL=https://<tenant>.<region>.auth0.com
-AUTH0_AUDIENCE=https://wine-record-rohta.vercel.app/mcp
+OAUTH_ISSUER_BASE_URL=https://<tenant>.<region>.auth0.com
+OAUTH_AUDIENCE=https://wine-record-rohta.vercel.app/mcp
 ```
 
 Vercel 側は Vercel ダッシュボードの環境変数に登録（UPSTASH_* と同様）。
@@ -103,7 +103,7 @@ curl -s -o /dev/null -D - "https://<tenant>.<region>.auth0.com/authorize?respons
 | `Callback URL mismatch` | アプリの Allowed Callback URLs に `https://claude.ai/api/mcp/auth_callback` を追加し**保存** |
 | `Grant type 'authorization_code' not allowed` | アプリの Grant Types に Authorization Code を追加 |
 | `Client ... is not authorized to access resource server` | **(A)** API `subject_type_authorization.user.policy=allow_all`、**(B)** Resource Parameter Compatibility Profile ON、**(C)** アプリが first-party、を確認（本プロジェクトの決定打は (A)） |
-| 接続後に `/mcp` が 401 | トークンの `aud` が API Identifier と不一致。`resource`/compatibility profile/default_audience と `AUTH0_AUDIENCE` の一致を確認 |
+| 接続後に `/mcp` が 401 | トークンの `aud` が API Identifier と不一致。`resource`/compatibility profile/default_audience と `OAUTH_AUDIENCE` の一致を確認 |
 
 切り分けには Auth0 ログも有用: `auth0 api get "logs?sort=date:-1&per_page=10&q=client_id%3A<CLIENT_ID>"`。
 

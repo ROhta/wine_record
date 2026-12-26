@@ -23,7 +23,7 @@ pnpm dev               # tsx watch（既定 :3000）
 ```
 
 - 埋め込みインデックスは `BAAI/bge-m3`（dense・1024 次元）で作成しておく。
-- `AUTH0_*` 未設定なら認証 OFF で起動する。claude.ai から OAuth 付きで使う手順は [`docs/guide/connect-claude.md`](../../docs/guide/connect-claude.md)。
+- `OAUTH_*` 未設定なら認証 OFF で起動する。claude.ai から OAuth 付きで使う手順は [`docs/guide/connect-claude.md`](../../docs/guide/connect-claude.md)。
 
 ## 品質ゲート（コミット前・CI と同一）
 
