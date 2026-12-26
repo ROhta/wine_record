@@ -425,11 +425,11 @@ function buildKeepalive(config: Config, store: VectorStore): KeepaliveGate | nul
  */
 export default createServerlessApp()
 
-/** サーバーを起動する。 */
+/** サーバーを起動する。認証ゲート・keepalive とも config から構築する（サーバーレスと同一）。 */
 export function start(): void {
 	const config = loadConfig()
-	const store = createVectorStore(config)
-	const app = createApp(buildDeps(config, store), undefined, buildKeepalive(config, store) ?? undefined)
+	const {deps, auth, keepalive} = buildContext(config)
+	const app = createApp(deps, auth ?? undefined, keepalive ?? undefined)
 	app.listen(config.port, () => {
 		console.log(`wine-record MCP server listening on :${config.port}`)
 	})
