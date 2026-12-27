@@ -16,7 +16,7 @@
 - `style`（`red` / `white` / `rose` / `sparkling-white` / `sparkling-rose` / `sparkling-red` / `fortified` / `flavored`）、`grapeVarieties`（品種の英名/日本語名ペア、最大 5 件）、`rating`（0〜5、0.5 刻み）、`alcoholPercent`、`drankAt` / `purchasedAt`（日付）、`drankPlace`、`impression`（感想）、`memo`、`nameAlt` / `producerAlt`（別表記）
 - `color` は `style` 指定時に省略でき、style から導出される（ロゼ系 → red、酒精強化 → white 等。明示指定が常に優先）。導出結果は preview に表示される
 - 非 JSA 表現の入力は格納時に JSA 語彙へ変換される: `tasteStages`（ボリューム/甘み/果実味/渋み/酸味の 5 段階表現）と `aromaDescriptors`（香りの自由記述、英語の語リスト）。生値は保持しない。変換できなかった段階・語は preview の未変換一覧（`unconverted`）で提示される
-- 明示した JSA タグが変換結果より優先される。味わいタグは構造化形式 `{subcategory, term}` でサブカテゴリを指定できる（従来の文字列形式も受理）
+- 明示した JSA タグと変換結果はマージされる。味わいの段階変換を明示タグで抑制するには、構造化形式 `{subcategory, term}` で対象サブカテゴリを指定する必要がある（従来の文字列形式も受理するが、サブカテゴリを特定できないため変換は抑制されず、両方のタグが残る）。香りタグは明示分と変換分が重複排除のうえマージされる
 
 ## 検索（004/006）
 
