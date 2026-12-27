@@ -109,7 +109,7 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 - [x] T024 [US1] プレビューの `/.well-known/oauth-protected-resource` が staging issuer を指すこと、未認証 `POST /mcp` が 401 + `WWW-Authenticate` を返すことを確認する（FR-005 / FR-006）
 - [x] T025 [US1] MCP Inspector（DCR）でプレビュー URL に接続 → ログイン/同意 → ツール一覧が取れること。取得したトークンの `aud` がプレビュー URL と一致することをデコードして確認する（SC-001 のプレビュー版）
 - [x] T026 [US1] `resource` パラメータを省略するクライアントの経路でも接続でき、発行トークンの `aud` がプレビュー URL と一致することを確認する（Resource Indicator のデフォルト指定の検証・FR-003）
-- [ ] T027 [US1] [US2] 4 ツール（preview_record / record_wine / get_jsa_taxonomy / search_wines）が実行できること、トークン無し・不正・期限切れの 3 ケースが拒否されることを確認する（US2 の受け入れシナリオ）
+- [x] T027 [US1] [US2] 4 ツール（preview_record / record_wine / get_jsa_taxonomy / search_wines）が実行できること、トークン無し・不正・期限切れの 3 ケースが拒否されることを確認する（US2 の受け入れシナリオ）
 
 > 実施記録（2026-12-27）: T017 / T020 は Connect → Configuration の「DCR clients」
 > 「CIMD clients」カードで両環境とも有効化（UI 名称は想定の「MCP Auth の Manage /
@@ -132,9 +132,9 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 > Indicator）と一致。T027 は 4 ツール（preview_record / record_wine / get_jsa_taxonomy /
 > search_wines）実行成功（record_wine は検証用ワイン 1 件、wineId
 > `1d4db7f9-b21c-45d7-9236-0deab4990c1b`）。トークン無し・不正トークンは 401。
-> 期限切れトークンの拒否は未実測（アクセストークン有効期間 300 秒、refresh で
-> 更新できることは確認済み）。このため T027 は未チェックのまま残し、期限切れ
-> トークンの拒否を実測してからチェックする。
+> 期限切れトークンも 401 を実測済み（2026-12-27: 有効期間 300 秒を経過した
+> アクセストークンでプレビューに `tools/list` を POST し 401 で拒否。refresh で
+> 更新できることも確認済み）。
 
 **チェックポイント**: Phase B 完了 = プレビューで WorkOS 経由の接続が端から端まで実証され、本番切り替えの前提が揃った
 
