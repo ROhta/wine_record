@@ -57,6 +57,11 @@ interface GrapeVariety {
   「不明」は未入力として無視する。
 - 変換タグは明示指定タグと重複排除してマージする。味わいはサブカテゴリ単位で
   明示指定を優先し、競合した変換タグは未変換一覧へ回す（D4）。
+- 明示 `tasteTerms` の要素は文字列（従来形式）または
+  `{subcategory, term}`（構造化形式）。構造化形式のみサブカテゴリが特定でき、
+  そのサブカテゴリへの変換を抑制する。従来形式で複数サブカテゴリに属する曖昧な
+  タグ（赤「力強い」、白「軽い」「強い」）は変換を抑制しない
+  （contracts/conversion-tables.md 共通規則）。保存形は従来どおり文字列配列。
 - 未変換一覧: `{field: "tasteStages.fruitiness" | "aromaDescriptors" | ..., value: string,
   reason: "no-mapping" | "superseded-by-explicit"}`。preview のみに提示する（D7）。
 
@@ -87,12 +92,21 @@ null / 空配列として扱う。拡張前の既存記録は移行なしに読�
 | `style` | WineStyle | exact 一致。enum 外は項目エラー |
 | `minRating` | number | `rating >= minRating`。評価なし記録は除外。0〜5 外は項目エラー |
 | `drankPlace` | string | exact 一致 |
+| `overall` | string | 全体テキスト（overall namespace）に対する意味検索フレーズ（D6）。観点表現・構造条件と組み合わせ可能で、これ単独でも検索条件として成立する |
+| `weights.overall` | number | overall 軸の重み（> 0、未指定は 1）。既存の観点重みと同じ規則 |
 
 既存の構造条件（region / vintage / color）および観点表現と AND で組み合わせる。
-上記いずれか単独でも構造条件として検索可能（観点表現なしの場合は overall 走査）。
+構造条件はいずれか単独でも検索可能（観点表現も overall も無い場合は overall 走査）。
+`overall` 指定時は overall namespace を意味検索し、観点別スコアとは独立の軸として
+重み付き合成する（D6）。構造条件の exact 判定は overall 検索時も従来どおり適用し、
+ベクトル距離で代替しない（原則 IV）。
 
-検索結果アイテムには拡張項目（style / grapeVarieties / rating / alcoholPercent /
-drankAt / drankPlace / nameAlt / producerAlt）を追加する。既存記録では null / 空配列。
+検索結果アイテムには拡張項目を全て追加する（style / grapeVarieties / rating /
+alcoholPercent / drankAt / drankPlace / purchasedAt / impression / memo /
+nameAlt / producerAlt）。既存記録では null / 空配列。保存した拡張項目は
+検索結果から全て取得できる（US1 受け入れシナリオ 2）。
+意味検索（観点 and/or overall）時は従来の `score` / `aspectScores` に加え、
+overall 軸を指定した場合はその内訳スコアも返す。
 
 ## posts 35 カラム写像表（FR-011 / D8）
 
