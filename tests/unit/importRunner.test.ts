@@ -335,6 +335,23 @@ describe("apply: レポート（data-model.md ImportReport）", () => {
 	})
 })
 
+describe("apply: 保存成功後のレポート書き出し失敗", () => {
+	it("書き出しに失敗しても保存結果を ImportApplyError.report に保持する", async () => {
+		const plan = planOf([{}])
+		const state = makeStatefulStore()
+		const reportPath = join(tmpdir(), `wine-record-import-missing-${Date.now()}`, "report.json")
+		const error = await apply(state.store, plan, {reportPath}).catch((e: unknown) => e)
+		expect(error).toBeInstanceOf(ImportApplyError)
+		const report = (error as ImportApplyError).report
+		expect(report.counts.saved).toBe(1)
+		expect(report.savedIds).toEqual([plan.targets[0]?.wineId])
+		expect(report.failure).toContain("レポート")
+		expect((error as ImportApplyError).cause).toBeInstanceOf(Error)
+		// 保存自体は完了している（再実行では skipped になるため、今回分の ID が要る）
+		expect(state.data.get("overall")?.size).toBe(1)
+	})
+})
+
 describe("VectorStore バッチ拡張（フェイクのセマンティクス）", () => {
 	it("upsertMany / deleteMany が namespace ごとに効き、空配列は no-op", async () => {
 		const state = makeStatefulStore()
