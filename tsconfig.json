@@ -3,9 +3,9 @@
 	"compilerOptions": {
 		"module": "NodeNext",
 		"moduleResolution": "nodenext",
-		"target": "ES2025",
-		// 本番（Vercel）は Node 24 のため ES2025 まで。ES2026 以降は Node 24 が実装済みの Error.isError と using だけを足す。
-		"lib": ["ES2025", "ES2026.Error", "ESNext.Disposable"],
+		"target": "ES2026",
+		// Node 26 が実装済みのものだけを並べる。ES2026.Math（Math.sumPrecise）は Node 26 に無いため入れない。
+		"lib": ["ES2025", "ES2026.Array", "ES2026.Collection", "ES2026.Error", "ES2026.Iterator", "ES2026.JSON", "ES2026.TypedArrays", "ESNext.Disposable", "ESNext.Temporal"],
 		"types": ["node"],
 		"resolveJsonModule": true,
 		"outDir": "dist",

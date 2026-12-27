@@ -94,9 +94,7 @@ export function createSearchWines(deps: SearchWinesDeps) {
 		for (const a of queriedAspects) {
 			const hits = await deps.store.query(a, {data: q[a] as string, topK})
 			for (const h of hits) {
-				const entry = scoresByWine.get(h.id) ?? {}
-				entry[a] = h.score
-				scoresByWine.set(h.id, entry)
+				scoresByWine.getOrInsertComputed(h.id, () => ({}))[a] = h.score
 			}
 		}
 		const candidateIds = scoresByWine.keys().toArray()

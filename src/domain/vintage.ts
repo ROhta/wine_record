@@ -5,7 +5,7 @@ const MIN_VINTAGE_YEAR = 1900
 
 /** 妥当な収穫年か（整数・1900〜翌年）。 */
 function isValidVintageYear(n: number): boolean {
-	return Number.isInteger(n) && n >= MIN_VINTAGE_YEAR && n <= new Date().getFullYear() + 1
+	return Number.isInteger(n) && n >= MIN_VINTAGE_YEAR && n <= Temporal.Now.plainDateISO().year + 1
 }
 
 /**

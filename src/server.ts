@@ -405,7 +405,7 @@ function buildDeps(config: Config, store: VectorStore): McpServerDeps {
 		store,
 		allowedImageBaseUrl: config.r2.publicBaseUrl,
 		generateId: () => randomUUID(),
-		now: () => new Date().toISOString(),
+		now: () => Temporal.Now.instant().toString({smallestUnit: "millisecond"}),
 	})
 	const previewRecord = createPreviewRecord({
 		taxonomy,
