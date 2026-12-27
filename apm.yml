@@ -13,6 +13,7 @@ targets:
 dependencies:
   apm:
     - ROhta/apm-config/base#main
+    - ROhta/apm-config/typescript#main
     - ROhta/apm-config/speckit#main
   mcp: []
 includes: auto
