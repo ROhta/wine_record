@@ -1,351 +1,120 @@
-import type {ExpressionTaxonomy, ExpressionCategory, WineColor} from "./taxonomy.js"
-import {parseWineColor} from "./taxonomy.js"
-import type {RegionPath} from "./region.js"
-import type {GrapeVariety, UnconvertedConversion, Vintage, WineStyle} from "./wineRecord.js"
-import {deriveColorFromStyle, parseWineStyle} from "./wineRecord.js"
-import {normalizeVintage} from "./vintage.js"
-import {normalizeRegion, cleanOptionalString, asRecord} from "./region.js"
-import {STAGE_LABELS, TASTE_STAGE_AXES, UNKNOWN_STAGE_LABEL, convertTasteStage} from "./stageConversion.js"
-import type {TasteStageAxis} from "./stageConversion.js"
 import {convertAromaDescriptors} from "./aromaDictionary.js"
+import {FieldReader, asRecord, cleanOptionalString, isOmitted, type Result} from "./fieldReader.js"
+import {normalizeRegion} from "./region.js"
+import {STAGE_LABELS, TASTE_STAGE_AXES, UNKNOWN_STAGE_LABEL, convertTasteStage, type TasteStageAxis} from "./stageConversion.js"
+import {parseWineColor, type ExpressionCategory, type ExpressionTaxonomy, type WineColor} from "./taxonomy.js"
+import {WINE_STYLE_LIST, deriveColorFromStyle, parseWineStyle, type GrapeVariety, type UnconvertedConversion, type WineRecord} from "./wineRecord.js"
 
-/** フィールド単位の検証エラー（LLM が修正提示できるよう構造化）。 */
-export interface FieldError {
-	field: string
-	message: string
-}
+export type ValidatedRecord = Omit<WineRecord, "wineId" | "recordedAt">
 
-/** 検証・正規化済みの記録（wineId/recordedAt はツール側で付与）。 */
-export interface ValidatedRecord {
-	name: string
-	color: WineColor
-	producer: string | null
-	region: RegionPath
-	vintage: Vintage
-	importer: string | null
-	store: string | null
-	appearanceTerms: string[]
-	aromaTerms: string[]
-	tasteTerms: string[]
-	imageUrl: string | null
-	// spec 006 拡張フィールド（すべて任意入力。未入力は null、品種のみ空配列）
-	style: WineStyle | null
-	grapeVarieties: GrapeVariety[]
-	rating: number | null
-	alcoholPercent: number | null
-	drankAt: string | null
-	purchasedAt: string | null
-	drankPlace: string | null
-	impression: string | null
-	memo: string | null
-	nameAlt: string | null
-	producerAlt: string | null
-}
+export type ValidationResult = Result<{value: ValidatedRecord; unconverted: UnconvertedConversion[]}>
 
-/**
- * 検証結果。成功時は保存内容に加え、段階表現・香り自由記述のうち
- * JSA 語彙へ変換できなかったものの一覧を返す（preview 提示用。D7）。
- */
-export type ValidationResult = {ok: true; value: ValidatedRecord; unconverted: UnconvertedConversion[]} | {ok: false; errors: FieldError[]}
-
-/** ある色・カテゴリで許可される全用語の集合（サブカテゴリ横断）。 */
-function collectAllowedTerms(taxonomy: ExpressionTaxonomy, color: WineColor, category: ExpressionCategory): Set<string> {
-	return new Set(taxonomy[color][category].values().flatMap(sub => sub.terms))
-}
-
-function asStringArray(v: unknown): string[] {
-	if (!Array.isArray(v)) return []
-	return v.filter(x => typeof x === "string")
-}
-
-/** 未入力として扱う値か（null / undefined / 空文字列）。 */
-function isOmitted(v: unknown): boolean {
-	return v === null || v === undefined || v === ""
-}
-
-/**
- * imageUrl が許可された自ストレージの https URL かを検証する。
- * 単純な前方一致だと `https://img.example.com.evil.com/x.jpg` を誤許可するため、
- * URL としてパースし「ホスト完全一致」＋「パス境界」で判定する。
- */
+/** 前方一致では `https://img.example.com.evil.com/` を通すため、ホストの完全一致とパスの境界で判定する。 */
 function isAllowedImageUrl(rawUrl: string, allowedBaseUrl: string): boolean {
-	let url: URL
-	let base: URL
+	const url = URL.parse(rawUrl)
+	const base = URL.parse(allowedBaseUrl)
+	const withSlash = (path: string): string => (path.endsWith("/") ? path : `${path}/`)
+	return url !== null && base !== null && url.protocol === "https:" && url.host === base.host && withSlash(url.pathname).startsWith(withSlash(base.pathname))
+}
+
+function parseDate(raw: unknown): string | null {
+	if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null
 	try {
-		url = new URL(rawUrl)
-		base = new URL(allowedBaseUrl)
+		return Temporal.PlainDate.from(raw).toString()
 	} catch {
-		return false
-	}
-	if (url.protocol !== "https:") return false
-	if (url.host !== base.host) return false
-	const basePath = base.pathname.endsWith("/") ? base.pathname : `${base.pathname}/`
-	const urlPath = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`
-	return urlPath.startsWith(basePath)
-}
-
-/** YYYY-MM-DD 形式かつ実在する日付か（時刻付きなど PlainDate が受け付ける他の書式は正規表現で除く）。 */
-function isRealDateString(v: string): boolean {
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
-	try {
-		Temporal.PlainDate.from(v)
-		return true
-	} catch {
-		return false
+		return null
 	}
 }
 
-/** 拡張項目の日付フィールドを検証する。不正ならエラーを積んで null を返す。 */
-function validateDateField(obj: Record<string, unknown>, field: "drankAt" | "purchasedAt", label: string, errors: FieldError[]): string | null {
-	const raw = obj[field]
-	if (isOmitted(raw)) return null
-	if (typeof raw === "string" && isRealDateString(raw)) return raw
-	errors.push({field, message: `${label}は YYYY-MM-DD 形式の実在する日付で指定してください`})
-	return null
+function readGrapeVarieties(reader: FieldReader): GrapeVariety[] {
+	const items = reader.optional("grapeVarieties", "品種は {nameEn, nameJa} の配列で指定してください", raw => (Array.isArray(raw) ? raw : null)) ?? []
+	if (items.length > 5) reader.fail("grapeVarieties", "品種は最大 5 件までです")
+	return items.map(item => {
+		const {nameEn, nameJa} = asRecord(item)
+		const variety = {nameEn: cleanOptionalString(nameEn), nameJa: cleanOptionalString(nameJa)}
+		if (variety.nameEn === null && variety.nameJa === null) reader.fail("grapeVarieties", "品種は英名・日本語名の少なくとも一方を指定してください")
+		return variety
+	})
 }
 
-/** 品種リストを検証・正規化する（最大 5 件、各要素は英名・日本語名の少なくとも一方が非空）。 */
-function validateGrapeVarieties(raw: unknown, errors: FieldError[]): GrapeVariety[] {
-	if (isOmitted(raw)) return []
-	if (!Array.isArray(raw)) {
-		errors.push({field: "grapeVarieties", message: "品種は {nameEn, nameJa} の配列で指定してください"})
+/** 文字列、または {subcategory, term} の配列を読む。後者のサブカテゴリは explicit に入れる。 */
+function readTerms(reader: FieldReader, category: ExpressionCategory, taxonomy: ExpressionTaxonomy, color: WineColor | null, explicit?: Set<string>): string[] {
+	const field = `${category}Terms`
+	const raw = reader.raw[field]
+	if (color === null || !Array.isArray(raw)) return []
+	const subcategories = taxonomy[color][category]
+	const terms = raw.flatMap((item: unknown) => {
+		if (typeof item === "string") return [item]
+		if (explicit === undefined || typeof item !== "object" || item === null) return []
+		const {subcategory, term} = asRecord(item)
+		const sub = subcategories.find(s => s.name === subcategory)
+		if (sub === undefined || typeof term !== "string" || !sub.terms.includes(term)) {
+			reader.fail(field, `構造化形式の味わいタグが不正です（サブカテゴリとその中の用語を指定してください）: ${JSON.stringify(item)}`)
+			return []
+		}
+		explicit.add(sub.name)
+		return [term]
+	})
+	const allowed = new Set(subcategories.flatMap(s => s.terms))
+	const unknownTerms = terms.filter(t => !allowed.has(t))
+	if (unknownTerms.length > 0) reader.fail(field, `JSA 語彙にない表現: ${unknownTerms.join(", ")}`)
+	return terms
+}
+
+function readTasteStages(reader: FieldReader): [TasteStageAxis, string][] {
+	const raw = asRecord(reader.optional("tasteStages", "段階表現は軸ごとのラベルを持つオブジェクトで指定してください", v => (typeof v === "object" && !Array.isArray(v) ? v : null)))
+	for (const key of Object.keys(raw)) {
+		if (!Object.hasOwn(STAGE_LABELS, key)) reader.fail("tasteStages", `未知の段階表現の軸です: ${key}`)
+	}
+	return TASTE_STAGE_AXES.flatMap(axis => {
+		const label = raw[axis]
+		if (isOmitted(label) || label === UNKNOWN_STAGE_LABEL) return []
+		if (typeof label === "string" && STAGE_LABELS[axis].includes(label)) return [[axis, label]]
+		reader.fail(`tasteStages.${axis}`, `段階表現の値域外です（${STAGE_LABELS[axis].join(" / ")} / ${UNKNOWN_STAGE_LABEL} のいずれか）: ${String(label)}`)
 		return []
-	}
-	if (raw.length > 5) {
-		errors.push({field: "grapeVarieties", message: "品種は最大 5 件までです"})
-	}
-	const varieties: GrapeVariety[] = []
-	for (const item of raw) {
-		const pair = asRecord(item)
-		const variety: GrapeVariety = {nameEn: cleanOptionalString(pair["nameEn"]), nameJa: cleanOptionalString(pair["nameJa"])}
-		if (variety.nameEn === null && variety.nameJa === null) {
-			errors.push({field: "grapeVarieties", message: "品種は英名・日本語名の少なくとも一方を指定してください"})
-		} else {
-			varieties.push(variety)
-		}
-	}
-	return varieties
+	})
 }
 
-/**
- * 明示 tasteTerms を検証して文字列へ平坦化する。
- * 従来形式の文字列に加え、構造化形式 {subcategory, term} を受け付ける（contracts 共通規則）。
- * 構造化形式で特定できたサブカテゴリ集合を併せて返す（変換抑制の判定に使う）。
- * 従来形式の曖昧なタグ（複数サブカテゴリに属する文字列）はサブカテゴリを特定しない。
- */
-function validateTasteTerms(raw: unknown, taxonomy: ExpressionTaxonomy, color: WineColor | null, errors: FieldError[]): {terms: string[]; explicitSubcategories: Set<string>} {
-	const terms: string[] = []
-	const explicitSubcategories = new Set<string>()
-	if (!Array.isArray(raw)) return {terms, explicitSubcategories}
-	const allowed = color === null ? null : collectAllowedTerms(taxonomy, color, "taste")
-	const unknownTerms: string[] = []
-	for (const item of raw) {
-		if (typeof item === "string") {
-			terms.push(item)
-			if (allowed !== null && !allowed.has(item)) unknownTerms.push(item)
-			continue
-		}
-		if (typeof item === "object" && item !== null) {
-			const {subcategory, term} = item as {subcategory?: unknown; term?: unknown}
-			if (color === null) {
-				// color 不正時は語彙照合をスキップする（従来セマンティクス）。平坦化のみ行う。
-				if (typeof term === "string") terms.push(term)
-				continue
-			}
-			const sub = taxonomy[color].taste.find(s => s.name === subcategory)
-			if (sub === undefined || typeof term !== "string" || !sub.terms.includes(term)) {
-				errors.push({
-					field: "tasteTerms",
-					message: `構造化形式の味わいタグが不正です（サブカテゴリとその中の用語を指定してください）: ${JSON.stringify(item)}`,
-				})
-				continue
-			}
-			terms.push(term)
-			explicitSubcategories.add(sub.name)
-		}
-		// 文字列でもオブジェクトでもない要素は従来どおり無視する
-	}
-	if (unknownTerms.length > 0) {
-		errors.push({field: "tasteTerms", message: `JSA 語彙にない表現: ${unknownTerms.join(", ")}`})
-	}
-	return {terms, explicitSubcategories}
-}
-
-/**
- * 段階表現入力を検証し、軸 → ラベルの対応を返す。
- * 値域外ラベル・未知の軸は項目エラー（黙って落とさない）。「不明」は未入力として除く。
- */
-function validateTasteStages(raw: unknown, errors: FieldError[]): Partial<Record<TasteStageAxis, string>> {
-	const stages: Partial<Record<TasteStageAxis, string>> = {}
-	if (isOmitted(raw)) return stages
-	if (typeof raw !== "object" || Array.isArray(raw)) {
-		errors.push({field: "tasteStages", message: "段階表現は軸ごとのラベルを持つオブジェクトで指定してください"})
-		return stages
-	}
-	const obj = raw as Record<string, unknown>
-	for (const key of Object.keys(obj)) {
-		if (!(TASTE_STAGE_AXES as readonly string[]).includes(key)) {
-			errors.push({field: "tasteStages", message: `未知の段階表現の軸です: ${key}`})
-		}
-	}
-	for (const axis of TASTE_STAGE_AXES) {
-		const label = obj[axis]
-		if (isOmitted(label)) continue
-		if (typeof label !== "string" || (label !== UNKNOWN_STAGE_LABEL && !STAGE_LABELS[axis].includes(label))) {
-			errors.push({
-				field: `tasteStages.${axis}`,
-				message: `段階表現の値域外です（${STAGE_LABELS[axis].join(" / ")} / ${UNKNOWN_STAGE_LABEL} のいずれか）: ${String(label)}`,
-			})
-			continue
-		}
-		if (label !== UNKNOWN_STAGE_LABEL) stages[axis] = label
-	}
-	return stages
-}
-
-/** 香り自由記述入力を検証する（文字列配列。各要素内のカンマ区切りは変換側で分解）。 */
-function validateAromaDescriptors(raw: unknown, errors: FieldError[]): string[] {
-	if (isOmitted(raw)) return []
-	if (!Array.isArray(raw) || raw.some(x => typeof x !== "string")) {
-		errors.push({field: "aromaDescriptors", message: "香りの自由記述は文字列の配列で指定してください"})
-		return []
-	}
-	return raw as string[]
-}
-
-/**
- * record_wine の入力（型不定）を検証・正規化する。
- * 最初のエラーで止めず、全フィールドのエラーを収集して返す（contract 準拠）。
- * 段階表現・香り自由記述の JSA 変換とマージもここで一本化し、
- * preview と record で「保存される内容」が一致することを担保する（D7）。
- *
- * @param taxonomy JSA タクソノミー（語彙照合に使用）
- * @param allowedImageBaseUrl 許可するラベル画像 URL の接頭辞（自ストレージの公開ベース URL）
- */
+/** 記録の入力を検証し、保存する形に直す。preview と record の両方が使うので、見せた内容と保存する内容は一致する。 */
 export function validateRecordInput(input: unknown, taxonomy: ExpressionTaxonomy, allowedImageBaseUrl: string): ValidationResult {
-	const errors: FieldError[] = []
-	const obj = asRecord(input)
+	const reader = new FieldReader(input)
+	const {raw, errors} = reader
 
-	const name = cleanOptionalString(obj["name"])
-	if (name === null) errors.push({field: "name", message: "ワイン名は必須です"})
+	const name = reader.text("name") ?? reader.fail("name", "ワイン名は必須です")
+	const style = reader.optional("style", `style は ${WINE_STYLE_LIST} のいずれかです`, parseWineStyle)
+	const color = parseWineColor(raw["color"]) ?? (isOmitted(raw["color"]) && style !== null ? deriveColorFromStyle(style) : reader.fail("color", 'color は "white" または "red" が必須です（style 指定時は省略可）'))
+	const vintage = reader.vintage()
 
-	// style（任意 enum）と color（必須。省略時は style から導出、明示優先。D1）
-	let style: WineStyle | null = null
-	if (!isOmitted(obj["style"])) {
-		style = parseWineStyle(obj["style"])
-		if (style === null) {
-			errors.push({field: "style", message: "style は red / white / rose / sparkling-white / sparkling-rose / sparkling-red / fortified / flavored のいずれかです"})
-		}
-	}
-	let color = parseWineColor(obj["color"])
-	if (color === null && isOmitted(obj["color"]) && style !== null) {
-		color = deriveColorFromStyle(style)
-	}
-	if (color === null) {
-		errors.push({field: "color", message: 'color は "white" または "red" が必須です（style 指定時は省略可）'})
+	const explicitTaste = new Set<string>()
+	const terms = {
+		appearance: readTerms(reader, "appearance", taxonomy, color),
+		aroma: readTerms(reader, "aroma", taxonomy, color),
+		taste: readTerms(reader, "taste", taxonomy, color, explicitTaste),
 	}
 
-	let vintage: Vintage = null
-	try {
-		vintage = normalizeVintage(obj["vintage"])
-	} catch (e) {
-		errors.push({
-			field: "vintage",
-			message: Error.isError(e) ? e.message : "不正なヴィンテージです",
-		})
-	}
+	const grapeVarieties = readGrapeVarieties(reader)
+	const rating = reader.optional("rating", "評価は 0〜5 の 0.5 刻みで指定してください", v => (typeof v === "number" && v >= 0 && v <= 5 && Number.isInteger(v * 2) ? v : null))
+	const alcoholPercent = reader.optional("alcoholPercent", "アルコール度数は 0 超 100 以下の数値で指定してください", v => (typeof v === "number" && v > 0 && v <= 100 ? v : null))
+	const drankAt = reader.optional("drankAt", "飲んだ日は YYYY-MM-DD 形式の実在する日付で指定してください", parseDate)
+	const purchasedAt = reader.optional("purchasedAt", "買った日は YYYY-MM-DD 形式の実在する日付で指定してください", parseDate)
+	const stages = readTasteStages(reader)
+	const aromaDescriptors = reader.optional("aromaDescriptors", "香りの自由記述は文字列の配列で指定してください", v => (Array.isArray(v) && v.every(x => typeof x === "string") ? v : null)) ?? []
+	const imageUrl = reader.optional("imageUrl", "許可された画像ストレージの https URL のみ指定できます", v => (typeof v === "string" && isAllowedImageUrl(v, allowedImageBaseUrl) ? v : null))
 
-	// 明示指定の表現タグ（語彙照合。color 不正時はスキップする従来セマンティクス）
-	const terms: Record<ExpressionCategory, string[]> = {appearance: [], aroma: [], taste: []}
-	for (const category of ["appearance", "aroma"] as const) {
-		const field = `${category}Terms` as const
-		const arr = asStringArray(obj[field])
-		terms[category] = arr
-		if (color !== null) {
-			const allowed = collectAllowedTerms(taxonomy, color, category)
-			const unknownTerms = arr.filter(t => !allowed.has(t))
-			if (unknownTerms.length > 0) {
-				errors.push({field, message: `JSA 語彙にない表現: ${unknownTerms.join(", ")}`})
-			}
-		}
-	}
-	const taste = validateTasteTerms(obj["tasteTerms"], taxonomy, color, errors)
-	terms.taste = taste.terms
+	if (errors.length > 0 || name === null || color === null) return {ok: false, errors}
 
-	// 拡張項目の検証（data-model.md の検証規則どおり。日付の前後関係は検証しない）
-	const grapeVarieties = validateGrapeVarieties(obj["grapeVarieties"], errors)
-
-	let rating: number | null = null
-	if (!isOmitted(obj["rating"])) {
-		const raw = obj["rating"]
-		if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0 && raw <= 5 && Number.isInteger(raw * 2)) {
-			rating = raw
-		} else {
-			errors.push({field: "rating", message: "評価は 0〜5 の 0.5 刻みで指定してください"})
-		}
-	}
-
-	let alcoholPercent: number | null = null
-	if (!isOmitted(obj["alcoholPercent"])) {
-		const raw = obj["alcoholPercent"]
-		if (typeof raw === "number" && Number.isFinite(raw) && raw > 0 && raw <= 100) {
-			alcoholPercent = raw
-		} else {
-			errors.push({field: "alcoholPercent", message: "アルコール度数は 0 超 100 以下の数値で指定してください"})
-		}
-	}
-
-	const drankAt = validateDateField(obj, "drankAt", "飲んだ日", errors)
-	const purchasedAt = validateDateField(obj, "purchasedAt", "買った日", errors)
-
-	// 変換入力の検証
-	const stages = validateTasteStages(obj["tasteStages"], errors)
-	const aromaDescriptors = validateAromaDescriptors(obj["aromaDescriptors"], errors)
-
-	let imageUrl: string | null = null
-	const imgRaw = obj["imageUrl"]
-	if (imgRaw !== null && imgRaw !== undefined && imgRaw !== "") {
-		if (typeof imgRaw === "string" && isAllowedImageUrl(imgRaw, allowedImageBaseUrl)) {
-			imageUrl = imgRaw
-		} else {
-			errors.push({
-				field: "imageUrl",
-				message: "許可された画像ストレージの https URL のみ指定できます",
-			})
-		}
-	}
-
-	if (errors.length > 0 || name === null || color === null) {
-		// name/color が null の場合は必ず errors に入っている
-		return {ok: false, errors}
-	}
-
-	// 段階表現・香り自由記述の変換とマージ（D2〜D4）。
-	// 明示タグを先頭に保ち、変換タグは重複排除して末尾へ追加する。
-	// selectCount による切り捨てはしない。
-	const unconverted: UnconvertedConversion[] = []
-	const mergeTerm = (category: ExpressionCategory, term: string): void => {
-		if (!terms[category].includes(term)) terms[category].push(term)
-	}
-	for (const axis of TASTE_STAGE_AXES) {
-		const label = stages[axis]
-		if (label === undefined) continue
-		const result = convertTasteStage(axis, label, color)
-		if (result.status === "unconverted") {
-			unconverted.push({field: `tasteStages.${axis}`, value: label, reason: result.reason})
-		} else if (result.status === "converted") {
-			if (terms[result.category].includes(result.term)) {
-				// 明示タグと同一なら重複排除で吸収し、未変換に載せない（contracts 共通規則）
-			} else if (result.category === "taste" && taste.explicitSubcategories.has(result.subcategory)) {
-				// 味わいはサブカテゴリ単位で明示指定を優先する（D4）
-				unconverted.push({field: `tasteStages.${axis}`, value: label, reason: "superseded-by-explicit"})
-			} else {
-				mergeTerm(result.category, result.term)
-			}
-		}
-	}
 	const aroma = convertAromaDescriptors(aromaDescriptors, color)
-	for (const term of aroma.terms) mergeTerm("aroma", term)
+	const unconverted: UnconvertedConversion[] = []
+	for (const [axis, label] of stages) {
+		const target = convertTasteStage(axis, label, color)
+		if (target !== null && terms[target.category].includes(target.term)) continue
+		// 同じサブカテゴリの味わいが明示されていれば、そちらを優先する
+		if (target === null || explicitTaste.has(target.subcategory)) {
+			unconverted.push({field: `tasteStages.${axis}`, value: label, reason: target === null ? "no-mapping" : "superseded-by-explicit"})
+		} else {
+			terms[target.category].push(target.term)
+		}
+	}
 	unconverted.push(...aroma.unconverted)
 
 	return {
@@ -354,13 +123,13 @@ export function validateRecordInput(input: unknown, taxonomy: ExpressionTaxonomy
 		value: {
 			name,
 			color,
-			producer: cleanOptionalString(obj["producer"]),
-			region: normalizeRegion(obj["region"]),
+			producer: reader.text("producer"),
+			region: normalizeRegion(raw["region"]),
 			vintage,
-			importer: cleanOptionalString(obj["importer"]),
-			store: cleanOptionalString(obj["store"]),
+			importer: reader.text("importer"),
+			store: reader.text("store"),
 			appearanceTerms: terms.appearance,
-			aromaTerms: terms.aroma,
+			aromaTerms: [...terms.aroma, ...aroma.terms.filter(t => !terms.aroma.includes(t))],
 			tasteTerms: terms.taste,
 			imageUrl,
 			style,
@@ -369,11 +138,11 @@ export function validateRecordInput(input: unknown, taxonomy: ExpressionTaxonomy
 			alcoholPercent,
 			drankAt,
 			purchasedAt,
-			drankPlace: cleanOptionalString(obj["drankPlace"]),
-			impression: cleanOptionalString(obj["impression"]),
-			memo: cleanOptionalString(obj["memo"]),
-			nameAlt: cleanOptionalString(obj["nameAlt"]),
-			producerAlt: cleanOptionalString(obj["producerAlt"]),
+			drankPlace: reader.text("drankPlace"),
+			impression: reader.text("impression"),
+			memo: reader.text("memo"),
+			nameAlt: reader.text("nameAlt"),
+			producerAlt: reader.text("producerAlt"),
 		},
 	}
 }
