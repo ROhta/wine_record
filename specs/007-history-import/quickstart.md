@@ -39,7 +39,7 @@
 （実行環境は research D4 の選択肢からオーナーが決める）。
 
 1. **dry-run**: `pnpm run import:vinica -- posts.csv` を実行し、
-   対象件数（756 件、2 件を含む場合 758 件）・除外 7 件（理由付き）・
+   対象件数（756 件）・除外 7 件（理由付き）・
    検証エラー 0 件・未変換集計・推定色 6 件を確認する（SC-001）。
 2. **probe**: `pnpm run import:vinica -- posts.csv --probe` を実行し、
    `grapeVarieties` の保存・fetch / scan 両経路での復元が成功することを
