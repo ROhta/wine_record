@@ -23,7 +23,6 @@
 		"verbatimModuleSyntax": true,
 		"erasableSyntaxOnly": true,
 		"noUncheckedSideEffectImports": true,
-		"ignoreDeprecations": "6.0",
 		// @tsconfig/strictest の exactOptionalPropertyTypes のみ無効化（MCP SDK 非互換のため・既存方針）。
 		"exactOptionalPropertyTypes": false
 	},
