@@ -68,12 +68,24 @@
   リソースサーバー側の責務を「JWKS による署名検証 + iss/aud 照合 + 401 に
   `resource_metadata` を返すこと」と定義しており、現行の `tokenVerifier` /
   `wwwAuthenticate` / `protectedResourceMetadata` の構成と一致する。
-- **確認事項（quickstart で実測）**: AuthKit の issuer（`https://<環境名>.authkit.app`）が
+- **確認事項（2026-12-27 実測で確定）**: AuthKit の issuer が
   `express-oauth2-jwt-bearer` の要求する OIDC Discovery（`/.well-known/openid-configuration`）と
-  JWKS を返すこと。公式ガイドが示す AS メタデータは `/.well-known/oauth-authorization-server`
-  で、JWKS は `https://<authkit_domain>/oauth2/jwks`。Discovery が引けない場合は
-  Discovery を使わない構成（`auth()` の `issuerBaseURL` を外し、`issuer` と `jwksUri` を
-  明示指定する）への切替を実装フェーズで判断する（本計画では断定しない）。
+  JWKS を返すこと。判定は「引ける」で確定し、Discovery を使わない代替構成
+  （`issuer` + `jwksUri` の明示指定、tasks T009）は実施不要。根拠:
+  - 両環境（production `https://paradisiacal-canvas-40.authkit.app`、
+    staging `https://stimulating-swan-70-staging.authkit.app`）とも
+    `/.well-known/oauth-authorization-server` / `/.well-known/openid-configuration` が 200、
+    `issuer` は各ドメイン、`jwks_uri` は `https://<ドメイン>/oauth2/jwks`、
+    JWKS は 200 で `keys` 1 件（`registration_endpoint` は CIMD / DCR 未有効化のため現時点でなし）。
+  - ライブラリ（`express-oauth2-jwt-bearer` 1.11 系）の Discovery 実装は
+    `/.well-known/openid-configuration` を先に試し、次に
+    `/.well-known/oauth-authorization-server` を試して、取得したメタデータの `jwks_uri` から
+    JWKS を引く（`dist/index.js` の `discover` / `discovery`）。
+  - ローカル最小検証: staging issuer を指した `auth({issuerBaseURL, audience})` に、
+    iss / aud / exp の形は正しいが署名が不正なトークンを送ると、Discovery エラーではなく
+    401 `InvalidTokenError`（"no applicable key found in the JSON Web Key Set"）になった。
+    Discovery と JWKS の取得を通過し、署名検証まで到達していることの証跡。
+    実トークンでの署名検証は Phase B のプレビュー検証で担保する。
 
 ## D4. プレビュー検証の構成（FR-009）
 
@@ -144,8 +156,5 @@
 
 ## 未解決（NEEDS CLARIFICATION）
 
-- D3 の Discovery 可否（`express-oauth2-jwt-bearer` が AuthKit issuer から JWKS を引けるか）は
-  実装フェーズの quickstart 手順 0 で実測して確定する。引けない場合の代替構成
-  （`issuer` + `jwksUri` の明示指定）は小さな設定変更で吸収でき、計画の他部分に影響しない。
-- WorkOS production 環境の AuthKit ドメイン（issuer の具体値）はアカウント作成時に決まるため、
-  contracts では `<production>.authkit.app` のプレースホルダで表し、実値は設定時に記録する。
+- なし。D3 の Discovery 可否は 2026-12-27 の実測で「引ける」と確定し（上記 D3）、
+  AuthKit ドメインの実値は contracts §1 に記録済み。
