@@ -14,12 +14,16 @@ WorkOS 側設定は Terraform で宣言管理できない（research.md D1）た
 | 課金 | 無料枠内（SC-005） | 無料枠内（SC-005） |
 
 2026-12-27 実測: WorkOS プロジェクト「rohta's Project」に Production / Staging の 2 環境があり、
-AuthKit ドメインは上表の実値。両環境とも Hosted UI 有効、公開サインアップ（Sign-up）も現時点では
-有効（§3 の目標は無効。FR-013 の無効化は Phase B で実施する）。
+AuthKit ドメインは上表の実値。両環境とも Hosted UI 有効。
 両環境とも `/.well-known/oauth-authorization-server` と `/.well-known/openid-configuration` が
 200 を返し、`issuer` は各ドメイン、`jwks_uri` は `https://<ドメイン>/oauth2/jwks`、
-JWKS は 200 で `keys` 1 件。`registration_endpoint` は現時点で存在しない
-（CIMD / DCR 未有効化のため想定どおり。§4 の期待値は Phase B 設定後に満たす）。
+JWKS は 200 で `keys` 1 件。
+
+Phase B 実施後（2026-12-27）: §2・§3 の目標状態を両環境に設定済み。公開サインアップ
+（Sign-up）は両環境とも有効だったため無効化し、オーナーは招待（管理者作成）で登録・
+受諾済み。両環境のメタデータ再実測で §4 の期待値全項目と一致
+（`registration_endpoint` 存在、`client_id_metadata_document_supported: true`）。
+設定直後はメタデータ反映に数分の遅延があった。
 
 ## 2. Connect → Configuration（MCP Auth）
 
@@ -27,8 +31,8 @@ JWKS は 200 で `keys` 1 件。`registration_endpoint` は現時点で存在し
 
 | 設定 | 目標値 | 根拠 |
 |---|---|---|
-| Registration mechanisms: Client ID Metadata Document | **有効** | FR-002 |
-| Registration mechanisms: Dynamic Client Registration | **有効** | FR-002 |
+| Registration mechanisms: Client ID Metadata Document（UI: 「CIMD clients」カード） | **有効** | FR-002 |
+| Registration mechanisms: Dynamic Client Registration（UI: 「DCR clients」カード） | **有効** | FR-002 |
 | MCP Resource Indicators | 下表のリテラルを登録 | FR-003 |
 | デフォルト Resource Indicator | 下表の値を「Set as default」 | FR-003（`resource` 省略クライアント対策） |
 
