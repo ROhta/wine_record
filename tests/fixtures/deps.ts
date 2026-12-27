@@ -12,11 +12,12 @@ import {makeFakeStore, type RecordedUpsert} from "./vectorStore.js"
 
 export const allowedImageBaseUrl = "https://img.example.com/images"
 
-export function makeRecordWineDeps(store: VectorStore): RecordWineDeps {
+export function makeRecordWineDeps(store: VectorStore, imageStore: FakeImageStore = makeFakeImageStore()): RecordWineDeps {
 	return {
 		taxonomy: testTaxonomy,
 		store,
 		allowedImageBaseUrl,
+		imageStore: imageStore.store,
 		generateId: () => "wine-123",
 		now: () => "2026-06-18T00:00:00.000Z",
 	}
@@ -27,7 +28,7 @@ export function makeServerDeps(taxonomy: ExpressionTaxonomy = testTaxonomy): {de
 	const {store, upserts} = makeFakeStore()
 	const imageStore = makeFakeImageStore()
 	const deps: McpServerDeps = {
-		recordWine: createRecordWine({...makeRecordWineDeps(store), taxonomy}),
+		recordWine: createRecordWine({...makeRecordWineDeps(store, imageStore), taxonomy}),
 		previewRecord: input => validateRecordInput(input, taxonomy, allowedImageBaseUrl),
 		getJsaTaxonomy: input => getJsaTaxonomy(input, taxonomy),
 		searchWines: createSearchWines({store}),
