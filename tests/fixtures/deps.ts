@@ -2,6 +2,7 @@ import {createRecordWine, type RecordWineDeps} from "../../src/tools/recordWine.
 import {validateRecordInput} from "../../src/domain/recordInput.js"
 import {getJsaTaxonomy} from "../../src/tools/getJsaTaxonomy.js"
 import {createSearchWines} from "../../src/search/searchWines.js"
+import {createGetLabelImage} from "../../src/tools/getLabelImage.js"
 import {createGetUploadUrl} from "../../src/tools/getUploadUrl.js"
 import {makeFakeImageStore, type FakeImageStore} from "./imageStore.js"
 import type {McpServerDeps} from "../../src/server.js"
@@ -33,6 +34,7 @@ export function makeServerDeps(taxonomy: ExpressionTaxonomy = testTaxonomy): {de
 		getJsaTaxonomy: input => getJsaTaxonomy(input, taxonomy),
 		searchWines: createSearchWines({store}),
 		getUploadUrl: createGetUploadUrl({imageStore: imageStore.store, imageBaseUrl: allowedImageBaseUrl}),
+		getLabelImage: createGetLabelImage({imageStore: imageStore.store, imageBaseUrl: allowedImageBaseUrl}),
 	}
 	return {deps, upserts, imageStore}
 }

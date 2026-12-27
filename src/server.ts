@@ -1,5 +1,6 @@
 import {createHash, randomUUID, timingSafeEqual} from "node:crypto"
 import type {AddressInfo} from "node:net"
+import {Readable} from "node:stream"
 import express, {type Express, type Request, type RequestHandler, type Response} from "express"
 import {rateLimit} from "express-rate-limit"
 import helmet from "helmet"
@@ -11,15 +12,17 @@ import {buildProtectedResourceMetadata, buildWwwAuthenticate} from "./auth/prote
 import {createOAuthVerifier, type TokenVerifier} from "./auth/tokenVerifier.js"
 import {loadConfig, type Config} from "./config.js"
 import type {Result} from "./domain/fieldReader.js"
+import {imageFileToPathname} from "./domain/imageInput.js"
 import {validateRecordInput, type ValidationResult} from "./domain/recordInput.js"
 import {regionToParts, type RegionPath} from "./domain/region.js"
 import {EXPRESSION_CATEGORIES, JSA_TAXONOMY} from "./domain/taxonomy.js"
 import {WINE_STYLE_LABELS} from "./domain/wineRecord.js"
 import {SEARCH_AXES} from "./search/searchQuery.js"
 import {createSearchWines, type SearchResult} from "./search/searchWines.js"
-import {createBlobImageStore} from "./storage/imageStore.js"
+import {createBlobImageStore, type ImageStore} from "./storage/imageStore.js"
 import {createVectorStore} from "./storage/vectorStore.js"
 import {getJsaTaxonomy, type GetJsaTaxonomyResult} from "./tools/getJsaTaxonomy.js"
+import {createGetLabelImage, type GetLabelImageResult} from "./tools/getLabelImage.js"
 import {createGetUploadUrl, type GetUploadUrlResult} from "./tools/getUploadUrl.js"
 import {createRecordWine, type RecordWineResult} from "./tools/recordWine.js"
 
@@ -29,6 +32,7 @@ export interface McpServerDeps {
 	getJsaTaxonomy: (input: unknown) => GetJsaTaxonomyResult
 	searchWines: (input: unknown) => Promise<SearchResult>
 	getUploadUrl: (input: unknown) => Promise<GetUploadUrlResult>
+	getLabelImage: (input: unknown) => Promise<GetLabelImageResult>
 }
 
 export interface AuthGate {
@@ -47,6 +51,8 @@ export interface ServerContext {
 	deps: McpServerDeps
 	auth?: AuthGate | null
 	keepalive?: KeepaliveGate | null
+	/** GET /images 配信。無ければ 404。 */
+	images?: {imageStore: ImageStore | null} | null
 }
 
 const text = z.string().nullish()
@@ -269,6 +275,28 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 			}),
 	)
 
+	server.registerTool(
+		"get_label_image",
+		{
+			title: "ラベル画像を取得する",
+			description: "記録に保存されたラベル画像（imageUrl）を取得して表示する（読み取り専用）。" + "search_wines の結果に imageUrl がある記録について、その URL を渡すこと。返却上限は 2 MiB で、超過時は認証付き HTTP ルートでの取得を案内する。",
+			inputSchema: {
+				imageUrl: z.string().optional().describe("記録の imageUrl（必須）"),
+			},
+		},
+		async args => {
+			const result = await deps.getLabelImage(args)
+			if (!result.ok) return respond(result, () => ({lines: [], data: {}}))
+			return {
+				content: [
+					{type: "text" as const, text: `ラベル画像（${result.contentType}、${result.sizeBytes} バイト）`},
+					{type: "image" as const, data: result.base64, mimeType: result.contentType},
+				],
+				structuredContent: {contentType: result.contentType, sizeBytes: result.sizeBytes},
+			}
+		},
+	)
+
 	return server
 }
 
@@ -324,6 +352,33 @@ export function createApp(resolveContext: () => ServerContext): Express {
 		withContext(({auth}, _req, res) => (auth ? res.json(buildProtectedResourceMetadata(auth)) : res.status(404).json({error: "not_found"}))),
 	)
 
+	app.get(
+		"/images/:file",
+		rateLimit({windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: true, legacyHeaders: false}),
+		withContext(async ({auth, images}, req, res) => {
+			if (auth && !(await auth.verify(req))) return res.status(401).set("WWW-Authenticate", buildWwwAuthenticate(auth.audience)).json({error: "unauthorized"})
+			const file = req.params["file"]
+			const pathname = imageFileToPathname(typeof file === "string" ? file : "")
+			if (pathname === null || !images?.imageStore) return res.status(404).json({error: "not_found"})
+			let stored
+			try {
+				stored = await images.imageStore.get(pathname)
+			} catch (err) {
+				console.error("ラベル画像の配信に失敗しました:", err)
+				return res.status(500).json({error: "image_delivery_failed"})
+			}
+			if (stored === null) return res.status(404).json({error: "not_found"})
+			res.set({
+				"Content-Type": stored.contentType,
+				"Content-Length": String(stored.sizeBytes),
+				"X-Content-Type-Options": "nosniff",
+				"Cache-Control": "private, no-store",
+			})
+			// 画像全体をメモリに載せずストリーム転送する
+			return Readable.fromWeb(stored.stream as Parameters<typeof Readable.fromWeb>[0]).pipe(res)
+		}),
+	)
+
 	app.post(
 		"/mcp",
 		rateLimit({windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: true, legacyHeaders: false}),
@@ -355,8 +410,10 @@ function buildContext(config: Config): ServerContext {
 			getJsaTaxonomy: input => getJsaTaxonomy(input, JSA_TAXONOMY),
 			searchWines: createSearchWines({store}),
 			getUploadUrl: createGetUploadUrl({imageStore, imageBaseUrl: config.imageBaseUrl}),
+			getLabelImage: createGetLabelImage({imageStore, imageBaseUrl: config.imageBaseUrl}),
 		},
 		auth: config.auth && {verify: createOAuthVerifier(config.auth), ...config.auth},
+		images: {imageStore},
 		// Upstash の Free プランは無操作が続くと休止し、デプロイも失敗する。存在しない id の読み取りで活動扱いにする
 		keepalive: config.cronSecret === null ? null : {secret: config.cronSecret, ping: () => store.fetch("overall", ["keepalive"])},
 	}

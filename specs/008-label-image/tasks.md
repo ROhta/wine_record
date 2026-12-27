@@ -161,14 +161,14 @@ Cache-Control）、存在しない画像とパス形不正の 404。`get_label_i
 
 ### テスト（★先行）
 
-- [ ] T017 [P] [US3] `tests/integration/imageRoute.test.ts` を新規作成する（quickstart 6）: 未認証 401 + `WWW-Authenticate`、認証付き 200 でバイト一致とヘッダ（`Content-Type` は保存形式、`X-Content-Type-Options: nosniff`、`Cache-Control: private, no-store`）、存在しない画像 404、パス形不正（64 桁 hex + jpg/png/webp 以外）404、認証 OFF のローカル環境では `/mcp` と同じ扱いであること ★先行・失敗を確認
-- [ ] T018 [P] [US3] `tests/contract/getLabelImage.test.ts` を新規作成する（quickstart 5）: 正常取得（MCP image コンテンツの base64 + mimeType、structuredContent `{contentType, sizeBytes}`）、2 MiB 超過時に HTTP ルートでの取得を案内するエラー、存在しない画像の欠落エラー、許可ベース外 URL（外部 URL・http・ホスト前方一致を装った URL）の検証エラー ★先行・失敗を確認
+- [x] T017 [P] [US3] `tests/integration/imageRoute.test.ts` を新規作成する（quickstart 6）: 未認証 401 + `WWW-Authenticate`、認証付き 200 でバイト一致とヘッダ（`Content-Type` は保存形式、`X-Content-Type-Options: nosniff`、`Cache-Control: private, no-store`）、存在しない画像 404、パス形不正（64 桁 hex + jpg/png/webp 以外）404、認証 OFF のローカル環境では `/mcp` と同じ扱いであること ★先行・失敗を確認
+- [x] T018 [P] [US3] `tests/contract/getLabelImage.test.ts` を新規作成する（quickstart 5）: 正常取得（MCP image コンテンツの base64 + mimeType、structuredContent `{contentType, sizeBytes}`）、2 MiB 超過時に HTTP ルートでの取得を案内するエラー、存在しない画像の欠落エラー、許可ベース外 URL（外部 URL・http・ホスト前方一致を装った URL）の検証エラー ★先行・失敗を確認
 
 ### 実装
 
-- [ ] T019 [US3] `src/tools/getLabelImage.ts` を新規作成する: `imageUrl` の許可ベース検証（FR-005）→ pathname 逆変換（T003）→ `ImageStore.get` で取得し、2 MiB 上限内で MCP image コンテンツとして返す。超過・欠落・許可ベース外は contracts/mcp-tools.md どおりのエラーにする。読み取り専用であることを説明文に明記する
-- [ ] T020 [US3] `src/server.ts` に `GET /images/<sha256>.<ext>` ルートと `get_label_image` ツール登録を追加する。ルート認証は `/mcp` と同じ OAuth 検証、レート制限も同等に適用する。配信はストリーム転送とし、画像全体をメモリに載せない（plan 性能目標）
-- [ ] T021 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。既存テストに回帰がないこと（quickstart 8）
+- [x] T019 [US3] `src/tools/getLabelImage.ts` を新規作成する: `imageUrl` の許可ベース検証（FR-005）→ pathname 逆変換（T003）→ `ImageStore.get` で取得し、2 MiB 上限内で MCP image コンテンツとして返す。超過・欠落・許可ベース外は contracts/mcp-tools.md どおりのエラーにする。読み取り専用であることを説明文に明記する
+- [x] T020 [US3] `src/server.ts` に `GET /images/<sha256>.<ext>` ルートと `get_label_image` ツール登録を追加する。ルート認証は `/mcp` と同じ OAuth 検証、レート制限も同等に適用する。配信はストリーム転送とし、画像全体をメモリに載せない（plan 性能目標）
+- [x] T021 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。既存テストに回帰がないこと（quickstart 8）
 
 **チェックポイント**: Phase 4 完了 = アップロード両経路と閲覧両経路がフェイクで検証済み。残るは Production ストア接続と実機確認
 
