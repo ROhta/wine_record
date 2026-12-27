@@ -72,17 +72,17 @@ preview → 保存が従来どおり成功すること（US1 シナリオ 1・3�
 
 ### テスト（★先行）
 
-- [ ] T007 [US1] [US4] `tests/unit/recordInput.test.ts` に拡張ケースを追加する（quickstart 2・3）: 拡張項目の正常系（全項目・一部・なし）、項目単位エラー（評価範囲外/刻み外、未知スタイル、品種 6 件、品種ペア両方空、度数範囲外、日付形式不正・実在しない日付、段階ラベル値域外）、color 導出（スタイル別 8 値・明示優先・両方省略エラー）、変換とマージ（軸・色ごとの段階変換、果実味の未変換、香り辞書引きと未変換一覧、明示タグ優先 `superseded-by-explicit`、重複排除、selectCount による切り捨てをしないこと）、明示タグの識別（構造化形式 `{subcategory: "酸味", term: "力強い"}` + 渋み「控えめ」でタンニン分「溶け込んだ」が残り酸味変換のみ抑制されること、従来形式の曖昧な文字列「力強い」では変換が抑制されないこと、構造化形式の不正なサブカテゴリ/タグが項目エラーになること）、preview と record で保存内容が一致すること ★先行・失敗を確認
-- [ ] T008 [P] [US1] `tests/unit/recordMapping.test.ts` に拡張ケースを追加する（quickstart 4）: 拡張項目を含む overall upsert（メタデータ同名キー、品種はオブジェクト配列）、overall 結合テキストへの拡張項目の含有（別表記・スタイル日本語ラベル・品種英名/日本語名・飲んだ場所・感想・メモ）と評価・度数・日付の不含有、観点別 namespace が表現タグのみで不変であること ★先行・失敗を確認
-- [ ] T009 [P] [US1] `tests/contract/previewRecord.test.ts` に未変換一覧のケースを追加する: preview 結果に `unconverted`（field / value / reason）が含まれ、record_wine の成功応答形（`{wineId, recordedAt}`）は不変であること ★先行・失敗を確認
+- [x] T007 [US1] [US4] `tests/unit/recordInput.test.ts` に拡張ケースを追加する（quickstart 2・3）: 拡張項目の正常系（全項目・一部・なし）、項目単位エラー（評価範囲外/刻み外、未知スタイル、品種 6 件、品種ペア両方空、度数範囲外、日付形式不正・実在しない日付、段階ラベル値域外）、color 導出（スタイル別 8 値・明示優先・両方省略エラー）、変換とマージ（軸・色ごとの段階変換、果実味の未変換、香り辞書引きと未変換一覧、明示タグ優先 `superseded-by-explicit`、重複排除、selectCount による切り捨てをしないこと）、明示タグの識別（構造化形式 `{subcategory: "酸味", term: "力強い"}` + 渋み「控えめ」でタンニン分「溶け込んだ」が残り酸味変換のみ抑制されること、従来形式の曖昧な文字列「力強い」では変換が抑制されないこと、構造化形式の不正なサブカテゴリ/タグが項目エラーになること）、preview と record で保存内容が一致すること ★先行・失敗を確認
+- [x] T008 [P] [US1] `tests/unit/recordMapping.test.ts` に拡張ケースを追加する（quickstart 4）: 拡張項目を含む overall upsert（メタデータ同名キー、品種はオブジェクト配列）、overall 結合テキストへの拡張項目の含有（別表記・スタイル日本語ラベル・品種英名/日本語名・飲んだ場所・感想・メモ）と評価・度数・日付の不含有、観点別 namespace が表現タグのみで不変であること ★先行・失敗を確認
+- [x] T009 [P] [US1] `tests/contract/previewRecord.test.ts` に未変換一覧のケースを追加する: preview 結果に `unconverted`（field / value / reason）が含まれ、record_wine の成功応答形（`{wineId, recordedAt}`）は不変であること ★先行・失敗を確認
 
 ### 実装
 
-- [ ] T010 [US1] [US4] `src/domain/recordInput.ts` を拡張する: 拡張項目の検証・正規化（data-model.md の検証規則どおり。文字列はトリム済み非空か null、日付の前後関係は検証しない）、color 導出（D1: style 指定時のみ、明示優先）、`tasteStages` / `aromaDescriptors` の変換・マージ・未変換収集（D4 / D7: 味わいサブカテゴリ単位の明示優先、構造化形式 `{subcategory, term}` の検証と文字列への平坦化、従来形式の曖昧タグは抑制しない）、検証結果への `unconverted` 追加。既存フィールドの検証セマンティクスは変えない
-- [ ] T011 [US1] `src/storage/recordMapping.ts` を拡張する: overall メタデータへの拡張キー追加（`grapeVarieties` はオブジェクト配列のまま格納する D5 方式）、overall 結合テキストへの拡張項目追加（D6: スタイル日本語ラベル含む。評価・度数・日付は含めない）。観点別 upsert は変更しない
-- [ ] T012 [US1] ツール契約を拡張する: `src/tools/previewRecord.ts` の結果に未変換一覧を含める。`src/server.ts` の record/preview 入力スキーマに拡張項目・`tasteStages`・`aromaDescriptors`・構造化 `tasteTerms` を追加し、説明文を更新する（color は style 指定時に省略可であること、変換と未変換提示の旨を含む）。preview テキスト整形に拡張項目・導出 color・未変換一覧を表示する。既存フィールドの意味・必須性・副作用（preview 無副作用、保存は承認後のみ）は変えない（FR-012）
-- [ ] T013 [US4] 後方互換を確認する: 既存テスト全件が緑であること、拡張項目なしの preview → 保存が従来どおり成功すること（quickstart 6）。回帰があればこの Phase 内で直す
-- [ ] T014 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する
+- [x] T010 [US1] [US4] `src/domain/recordInput.ts` を拡張する: 拡張項目の検証・正規化（data-model.md の検証規則どおり。文字列はトリム済み非空か null、日付の前後関係は検証しない）、color 導出（D1: style 指定時のみ、明示優先）、`tasteStages` / `aromaDescriptors` の変換・マージ・未変換収集（D4 / D7: 味わいサブカテゴリ単位の明示優先、構造化形式 `{subcategory, term}` の検証と文字列への平坦化、従来形式の曖昧タグは抑制しない）、検証結果への `unconverted` 追加。既存フィールドの検証セマンティクスは変えない
+- [x] T011 [US1] `src/storage/recordMapping.ts` を拡張する: overall メタデータへの拡張キー追加（`grapeVarieties` はオブジェクト配列のまま格納する D5 方式）、overall 結合テキストへの拡張項目追加（D6: スタイル日本語ラベル含む。評価・度数・日付は含めない）。観点別 upsert は変更しない
+- [x] T012 [US1] ツール契約を拡張する: `src/tools/previewRecord.ts` の結果に未変換一覧を含める。`src/server.ts` の record/preview 入力スキーマに拡張項目・`tasteStages`・`aromaDescriptors`・構造化 `tasteTerms` を追加し、説明文を更新する（color は style 指定時に省略可であること、変換と未変換提示の旨を含む）。preview テキスト整形に拡張項目・導出 color・未変換一覧を表示する。既存フィールドの意味・必須性・副作用（preview 無副作用、保存は承認後のみ）は変えない（FR-012）
+- [x] T013 [US4] 後方互換を確認する: 既存テスト全件が緑であること、拡張項目なしの preview → 保存が従来どおり成功すること（quickstart 6）。回帰があればこの Phase 内で直す
+- [x] T014 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する
 
 **チェックポイント**: Phase 2 完了 = 拡張カラムで記録でき、変換・未変換提示・color 導出が preview で確認できる。既存フローは不変
 

@@ -20,6 +20,46 @@ export type ExpressionTerms = readonly string[]
  */
 export type WineStyle = "red" | "white" | "rose" | "sparkling-white" | "sparkling-rose" | "sparkling-red" | "fortified" | "flavored"
 
+/** スタイルの実体リスト（ランタイムの検証・型の双方の単一の真実源）。 */
+export const WINE_STYLES = ["red", "white", "rose", "sparkling-white", "sparkling-rose", "sparkling-red", "fortified", "flavored"] as const satisfies readonly WineStyle[]
+
+/** 型不定の入力を WineStyle に正規化する（enum 外は null）。 */
+export function parseWineStyle(raw: unknown): WineStyle | null {
+	return typeof raw === "string" && (WINE_STYLES as readonly string[]).includes(raw) ? (raw as WineStyle) : null
+}
+
+/** スタイルの日本語ラベル（overall 結合テキスト・preview 表示用。data-model.md D6）。 */
+export const WINE_STYLE_LABELS: Record<WineStyle, string> = {
+	red: "赤ワイン",
+	white: "白ワイン",
+	rose: "ロゼワイン",
+	"sparkling-white": "スパークリングワイン（白）",
+	"sparkling-rose": "スパークリングワイン（ロゼ）",
+	"sparkling-red": "スパークリングワイン（赤）",
+	fortified: "酒精強化ワイン",
+	flavored: "フレーバードワイン",
+}
+
+/**
+ * style から color を導出する（data-model.md D1）。
+ * ロゼ系は香り語彙が赤用にのみ存在するため red、酒精強化は実測多数の白系に寄せ white。
+ * 明示 color が常に優先し、導出は color 省略時のみ使う。
+ */
+export function deriveColorFromStyle(style: WineStyle): WineColor {
+	switch (style) {
+		case "white":
+		case "sparkling-white":
+		case "fortified":
+			return "white"
+		case "red":
+		case "rose":
+		case "sparkling-rose":
+		case "sparkling-red":
+		case "flavored":
+			return "red"
+	}
+}
+
 /** 品種（英名・日本語名のペア。少なくとも一方が非空であることは検証レイヤが担保する）。 */
 export interface GrapeVariety {
 	nameEn: string | null

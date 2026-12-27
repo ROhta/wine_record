@@ -16,6 +16,7 @@ import {createPreviewRecord, type PreviewRecordResult} from "./tools/previewReco
 import {createGetJsaTaxonomy, type GetJsaTaxonomyResult} from "./tools/getJsaTaxonomy.js"
 import {createSearchWines, type SearchResult} from "./search/searchWines.js"
 import {regionToParts} from "./domain/region.js"
+import {WINE_STYLE_LABELS} from "./domain/wineRecord.js"
 import {EXPRESSION_CATEGORIES, type ExpressionCategory} from "./domain/taxonomy.js"
 import type {FieldError} from "./domain/recordInput.js"
 import {type TokenVerifier, createOAuthVerifier} from "./auth/tokenVerifier.js"
@@ -66,7 +67,7 @@ export interface McpServerDeps {
  */
 const recordWineInputSchema = {
 	name: z.string().optional().describe("ワイン名（必須・非空）"),
-	color: z.string().optional().describe('"white" または "red"（必須）'),
+	color: z.string().optional().describe('"white" または "red"（style 指定時は省略可。その場合は style から導出する）'),
 	producer: z.string().nullish().describe("生産者（任意）"),
 	region: z
 		.object({
@@ -82,8 +83,42 @@ const recordWineInputSchema = {
 	store: z.string().nullish().describe("購入店（任意）"),
 	appearanceTerms: z.array(z.string()).optional().describe("外観の表現（JSA 語彙内のみ）"),
 	aromaTerms: z.array(z.string()).optional().describe("香りの表現（JSA 語彙内のみ）"),
-	tasteTerms: z.array(z.string()).optional().describe("味わいの表現（JSA 語彙内のみ）"),
+	tasteTerms: z
+		.array(z.union([z.string(), z.object({subcategory: z.string(), term: z.string()})]))
+		.optional()
+		.describe("味わいの表現（JSA 語彙内のみ。文字列、またはサブカテゴリを特定する {subcategory, term} 形式）"),
 	imageUrl: z.string().nullish().describe("ラベル画像 URL（自ストレージの https のみ・任意）"),
+	style: z.string().nullish().describe("スタイル（任意）: red / white / rose / sparkling-white / sparkling-rose / sparkling-red / fortified / flavored"),
+	grapeVarieties: z
+		.array(z.object({nameEn: z.string().nullish(), nameJa: z.string().nullish()}))
+		.nullish()
+		.describe("品種（任意・最大 5 件。英名 nameEn / 日本語名 nameJa の少なくとも一方）"),
+	rating: z.number().nullish().describe("評価（任意。0〜5 の 0.5 刻み）"),
+	alcoholPercent: z.number().nullish().describe("アルコール度数 %（任意。0 超 100 以下）"),
+	drankAt: z.string().nullish().describe("飲んだ日（任意。YYYY-MM-DD）"),
+	purchasedAt: z.string().nullish().describe("買った日（任意。YYYY-MM-DD）"),
+	drankPlace: z.string().nullish().describe("飲んだ場所（任意）"),
+	impression: z.string().nullish().describe("飲んだ感想（任意）"),
+	memo: z.string().nullish().describe("メモ（任意）"),
+	nameAlt: z.string().nullish().describe("ワイン名の別表記（任意）"),
+	producerAlt: z.string().nullish().describe("生産者の別表記（任意）"),
+	tasteStages: z
+		.object({
+			volume: z.string().nullish(),
+			sweetness: z.string().nullish(),
+			fruitiness: z.string().nullish(),
+			astringency: z.string().nullish(),
+			acidity: z.string().nullish(),
+		})
+		.nullish()
+		.describe(
+			"味わいの段階表現（任意・変換入力。記録には保持せず JSA 語彙へ変換して格納する）。" +
+				"volume: 軽い/やや軽い/普通/やや重い/重い、sweetness: 辛い/やや辛い/普通/やや甘い/甘い、" +
+				"fruitiness: スパイシー/ややスパイシー/普通/ややフルーティ/フルーティ、" +
+				"astringency: 控えめ/やや控えめ/普通/やや強い/強い、acidity: まろやか/ややまろやか/普通/ややシャープ/シャープ。" +
+				"各軸「不明」は未入力として無視する",
+		),
+	aromaDescriptors: z.array(z.string()).nullish().describe("香りの自由記述（任意・変換入力。英語の語リスト。記録には保持せず辞書で JSA 香り語彙へ変換して格納する。各要素内のカンマ区切りも分解する）"),
 }
 
 /** カテゴリ → 日本語ラベル（get_jsa_taxonomy のテキスト整形用）。 */
@@ -119,8 +154,10 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 			title: "ワインを記録する",
 			description:
 				"確認済みのワイン記録を永続化する。**ユーザーが内容を明示的に承認した後にのみ呼ぶこと**" +
-				'（保存前の確認は preview_record で行う）。name は必須・非空、color は "white" または "red"、' +
+				'（保存前の確認は preview_record で行う）。name は必須・非空、color は "white" または "red"（style 指定時は省略可で導出する）、' +
 				"各 *Terms は当該 color の JSA 語彙内のみ、imageUrl は自ストレージの https のみ。" +
+				"スタイル・品種・評価・飲んだ日/場所等の拡張項目はすべて任意。" +
+				"段階表現（tasteStages）と香りの自由記述（aromaDescriptors）は JSA 語彙へ変換して格納し、生値は保持しない。" +
 				"検証に失敗した場合は保存せず、フィールド別エラーを返す。",
 			inputSchema: recordWineInputSchema,
 		},
@@ -143,7 +180,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 		"preview_record",
 		{
 			title: "記録内容をプレビュー（保存しない）",
-			description: "抽出した下書きを正規化・検証し、保存される内容をテキストで返す（読み取り専用・保存しない）。" + "record_wine の前にこれで内容を提示し、ユーザーの明示承認を得ること。",
+			description: "抽出した下書きを正規化・検証し、保存される内容をテキストで返す（読み取り専用・保存しない）。" + "record_wine の前にこれで内容を提示し、ユーザーの明示承認を得ること。" + "拡張項目・style から導出された color・変換後の JSA タグに加え、変換できなかった段階表現・香りの語は未変換一覧として提示する。",
 			inputSchema: recordWineInputSchema,
 		},
 		async (args): Promise<CallToolResult> => {
@@ -153,21 +190,38 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 			}
 			const p = result.preview
 			const region = regionToParts(p.region).join(" > ") || "—"
-			const text = [
+			const varieties = p.grapeVarieties.map(v => [v.nameEn, v.nameJa].filter((x): x is string => x !== null).join(" / ")).join(", ")
+			const lines = [
 				"以下の内容で保存します。誤りがあれば修正を指示してください。承認する場合のみ record_wine を呼びます。",
-				`名前: ${p.name}`,
+				`名前: ${p.name}${p.nameAlt !== null ? `（別表記: ${p.nameAlt}）` : ""}`,
 				`色: ${p.color}`,
-				`生産者: ${p.producer ?? "—"}`,
+				`スタイル: ${p.style === null ? "—" : WINE_STYLE_LABELS[p.style]}`,
+				`生産者: ${p.producer ?? "—"}${p.producerAlt !== null ? `（別表記: ${p.producerAlt}）` : ""}`,
 				`産地: ${region}`,
 				`ヴィンテージ: ${p.vintage ?? "—"}`,
+				`品種: ${varieties || "—"}`,
+				`評価: ${p.rating ?? "—"}`,
+				`アルコール度数: ${p.alcoholPercent === null ? "—" : `${String(p.alcoholPercent)}%`}`,
 				`輸入者: ${p.importer ?? "—"}`,
 				`購入店: ${p.store ?? "—"}`,
+				`買った日: ${p.purchasedAt ?? "—"}`,
+				`飲んだ日: ${p.drankAt ?? "—"}`,
+				`飲んだ場所: ${p.drankPlace ?? "—"}`,
 				`外観: ${p.appearanceTerms.join(", ") || "—"}`,
 				`香り: ${p.aromaTerms.join(", ") || "—"}`,
 				`味わい: ${p.tasteTerms.join(", ") || "—"}`,
+				`感想: ${p.impression ?? "—"}`,
+				`メモ: ${p.memo ?? "—"}`,
 				`画像: ${p.imageUrl ?? "—"}`,
-			].join("\n")
-			return {content: [{type: "text", text}], structuredContent: {preview: p}}
+			]
+			if (result.unconverted.length > 0) {
+				lines.push("未変換（JSA 語彙へ変換できず保存されません）:")
+				for (const u of result.unconverted) {
+					const reason = u.reason === "superseded-by-explicit" ? "明示指定を優先" : "対応する JSA 語彙なし"
+					lines.push(`- ${u.field}: ${u.value}（${reason}）`)
+				}
+			}
+			return {content: [{type: "text", text: lines.join("\n")}], structuredContent: {preview: p, unconverted: result.unconverted}}
 		},
 	)
 
