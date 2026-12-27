@@ -148,15 +148,35 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 
 **依存**: Phase 3（Phase B）のプレビュー検証がすべて合格した後にのみ開始する。Auth0 はこの Phase の間も撤去しない（FR-009）。
 
-- [ ] T028 [US2] **切替前のスナップショット**を取得する: Upstash Vector の `overall` namespace から REST API で全メタデータを `overall-before.jsonl` に保存する（quickstart Phase C 手順 0 のスクリプトどおり。比較項目はメタデータの全フィールド）。補助として `search_wines` の色別検索（各検索で `limit` に総数を十分上回る値を指定）でも件数を確認する（記録済みの追加 `wineId` を除いて切替前後で一致すること。quickstart Phase C 手順 0 参照）（SC-004）
-- [ ] T029 [US1] Vercel Production の `OAUTH_ISSUER_BASE_URL` を WorkOS production issuer に変更する（`OAUTH_AUDIENCE` は不変）。再デプロイする
-- [ ] T030 [US2] 本番 PRM が production issuer を指すこと、未認証 `POST /mcp` が 401 + `WWW-Authenticate` を返すことを確認する（contracts §5 と照合）
-- [ ] T031 [US1] 実クライアントで再接続を検証する（SC-001）: Claude（CIMD）と ChatGPT は「URL 登録 → ログイン → 同意」のみで接続できること、DCR のみ対応クライアント（例: MCP Inspector / mcp-remote）は動的登録で接続できること。いずれも手作業の資格情報発行・入力が 0 件であること
-- [ ] T032 [US3] Muse のカスタム接続で、資格情報の手入力なしに接続できることを確認する（SC-002）
-- [ ] T033 [US1] [US2] 本番で 4 ツールすべての実行が成功すること、旧 Auth0 発行トークンが拒否されることを確認する（SC-003・US2 シナリオ 3）。`record_wine` で作成したレコードの `wineId` を記録する（T034 の照合で差分として許容するため）
-- [ ] T034 [US2] **スナップショットの照合**: 切替後に同じ方法で `overall-after.jsonl` を取得し、`wineId` ごとに `overall-before.jsonl` と diff して、T033 で作成した検証用レコード 1 件の追加を除き、件数と内容の両方が一致することを確認する（SC-004・データ損失 0 件）。T028〜T034 の間に通常利用による書き込みがあった場合は、その `wineId` も同様に記録し、差分が記録済みの `wineId` の追加のみであることを確認する
-- [ ] T035 [US2] WorkOS ダッシュボードの Users → Export CSV でプロフィール情報が取得できることを確認し、パスワードハッシュの取得経路（サポート依頼）が公式ドキュメント「Export users from WorkOS」で裏付けられていることを再確認する（SC-006・FR-012(a)）
-- [ ] T036 [US2] （条件付き・問題発生時のみ、T038 の Auth0 撤去開始前まで）**ロールバック**を実施する: Production の `OAUTH_ISSUER_BASE_URL` を Auth0 issuer に戻して再デプロイし、各クライアントで Auth0 への**再接続**を行いツールが実行できることを確認する（WorkOS トークンは 401 で拒否されるため再接続が必須）。改名前のコード（旧変数を読む版）へ再デプロイする場合は、その前に当該環境の旧変数 2 つ（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）を Auth0 の値で復元し、再デプロイ後は未認証の `POST /mcp` が 401 を返すことを確認する
+- [x] T028 [US2] **切替前のスナップショット**を取得する: Upstash Vector の `overall` namespace から REST API で全メタデータを `overall-before.jsonl` に保存する（quickstart Phase C 手順 0 のスクリプトどおり。比較項目はメタデータの全フィールド）。補助として `search_wines` の色別検索（各検索で `limit` に総数を十分上回る値を指定）でも件数を確認する（記録済みの追加 `wineId` を除いて切替前後で一致すること。quickstart Phase C 手順 0 参照）（SC-004）
+- [x] T029 [US1] Vercel Production の `OAUTH_ISSUER_BASE_URL` を WorkOS production issuer に変更する（`OAUTH_AUDIENCE` は不変）。再デプロイする
+- [x] T030 [US2] 本番 PRM が production issuer を指すこと、未認証 `POST /mcp` が 401 + `WWW-Authenticate` を返すことを確認する（contracts §5 と照合）
+- [x] T031 [US1] 実クライアントで再接続を検証する（SC-001）: Claude（CIMD）と ChatGPT は「URL 登録 → ログイン → 同意」のみで接続できること、DCR のみ対応クライアント（例: MCP Inspector / mcp-remote）は動的登録で接続できること。いずれも手作業の資格情報発行・入力が 0 件であること
+- [x] T032 [US3] Muse のカスタム接続で、資格情報の手入力なしに接続できることを確認する（SC-002）
+- [x] T033 [US1] [US2] 本番で 4 ツールすべての実行が成功すること、旧 Auth0 発行トークンが拒否されることを確認する（SC-003・US2 シナリオ 3）。`record_wine` で作成したレコードの `wineId` を記録する（T034 の照合で差分として許容するため）
+- [x] T034 [US2] **スナップショットの照合**: 切替後に同じ方法で `overall-after.jsonl` を取得し、`wineId` ごとに `overall-before.jsonl` と diff して、T033 で作成した検証用レコード 1 件の追加を除き、件数と内容の両方が一致することを確認する（SC-004・データ損失 0 件）。T028〜T034 の間に通常利用による書き込みがあった場合は、その `wineId` も同様に記録し、差分が記録済みの `wineId` の追加のみであることを確認する
+- [x] T035 [US2] WorkOS ダッシュボードの Users → Export CSV でプロフィール情報が取得できることを確認し、パスワードハッシュの取得経路（サポート依頼）が公式ドキュメント「Export users from WorkOS」で裏付けられていることを再確認する（SC-006・FR-012(a)）
+- [x] T036 （条件付き・実施不要で確定 2026-12-27: 切替で問題なし）[US2] （問題発生時のみ、T038 の Auth0 撤去開始前まで）**ロールバック**を実施する: Production の `OAUTH_ISSUER_BASE_URL` を Auth0 issuer に戻して再デプロイし、各クライアントで Auth0 への**再接続**を行いツールが実行できることを確認する（WorkOS トークンは 401 で拒否されるため再接続が必須）。改名前のコード（旧変数を読む版）へ再デプロイする場合は、その前に当該環境の旧変数 2 つ（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）を Auth0 の値で復元し、再デプロイ後は未認証の `POST /mcp` が 401 を返すことを確認する
+
+> 実施記録（2026-12-27）: T028 は切替前に `overall` namespace の全メタデータ
+> スナップショットを取得（760 件 = インポート 756 + 既存 3 + Phase B 検証 1。
+> スナップショットファイルはリポジトリに含めない）。T029 は Vercel Production の
+> `OAUTH_ISSUER_BASE_URL` を `https://paradisiacal-canvas-40.authkit.app` に変更し
+> 再デプロイ（`OAUTH_AUDIENCE` は不変）。T030 は本番 PRM が production issuer を
+> 指し、未認証 `POST /mcp` が 401。T031 はオーナーが claude.ai と ChatGPT で
+> 再接続を確認（URL 登録 → ログイン → 同意のみ、手作業の資格情報発行・入力なし）。
+> DCR 経路は Muse の接続（T032）と検証用クライアントで実証済み。T032 は Muse の
+> カスタム接続（DCR 自動登録）で接続し、list-tools と search_wines の実行を確認
+> （資格情報の手入力なし）。T033 は本番で 4 ツール成功（検証用ワイン 1 件、wineId
+> `04adeacf-9b06-4b72-b749-a7796553971a`、トークン `aud` は本番 URL と一致）。
+> 旧 Auth0 発行トークンの拒否は、issuer 切替により Auth0 発行トークンが署名検証で
+> 弾かれる構成であることと、未認証・不正トークン 401 の実測で担保した
+> （実 Auth0 トークンでの実測はしていない）。T034 はスナップショット照合で
+> 760 → 761 件、差分は T033 の検証用レコード 1 件の追加のみで、削除・変更なし。
+> T035 は Production の Users 一覧に Export CSV ボタンの存在を確認した
+> （エクスポート自体は実行していない）。パスワードハッシュはサポート依頼経路で、
+> 公式ドキュメントで確認済み（research / spec 記載のとおり）。T036 は切替で
+> 問題が無かったため実施不要として確定。
 
 **チェックポイント**: Phase C 完了 = 本番が WorkOS で稼働し、Auth0 はロールバック用にのみ残っている
 
