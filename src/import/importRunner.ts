@@ -18,7 +18,7 @@ export class ImportValidationError extends Error {
 	}
 }
 
-/** 書き込み途中の恒常的失敗（またはリトライ上限到達）で停止した。そこまでのレポートを持つ。 */
+/** 書き込み途中の恒常的失敗（またはリトライ上限到達）で停止した。そこまでのレポートを持つ。保存完了後のレポート書き出し失敗でも、保存結果を持つレポートを載せて投げる。 */
 export class ImportApplyError extends Error {
 	readonly report: ImportReport
 	override readonly cause: unknown
@@ -233,7 +233,16 @@ export async function applyImport(options: ApplyImportOptions): Promise<ImportRe
 	}
 
 	const report = buildReport(null)
-	if (options.reportPath !== undefined) await writeImportReport(options.reportPath, report)
+	if (options.reportPath !== undefined) {
+		try {
+			await writeImportReport(options.reportPath, report)
+		} catch (error) {
+			// 保存は完了している。再実行では savedIds が skippedIds に移り今回分を復元できないため、
+			// 書き出し失敗でも保存結果を持つレポートを例外に載せて呼び出し元へ渡す
+			const message = Error.isError(error) ? error.message : String(error)
+			throw new ImportApplyError(buildReport(`レポートの書き出しに失敗しました（保存自体は完了）: ${message}`), error)
+		}
+	}
 	return report
 }
 
