@@ -25,6 +25,11 @@ export interface QueryHit {
 
 export interface VectorStore {
 	upsert(namespace: Namespace, item: UpsertItem): Promise<void>
+	/** バッチ upsert（履歴インポート用。spec 007 research D6）。空配列は no-op。 */
+	upsertMany(namespace: Namespace, items: readonly UpsertItem[]): Promise<void>
+	/** バッチ削除（インポート取り消し用）。削除できた件数を返す。空配列は no-op で 0。 */
+	deleteMany(namespace: Namespace, ids: readonly string[]): Promise<number>
+	/** 存在する ID の記録だけを返す（存在しない ID は結果に含まれない）。 */
 	fetch(namespace: Namespace, ids: readonly string[]): Promise<FetchedRecord[]>
 	query(namespace: Namespace, opts: {data: string; topK: number}): Promise<QueryHit[]>
 	scan(namespace: Namespace): Promise<FetchedRecord[]>
@@ -36,6 +41,15 @@ export function createVectorStore({upstash}: Config): VectorStore {
 	return {
 		async upsert(namespace, item) {
 			await index.namespace(namespace).upsert(item)
+		},
+		async upsertMany(namespace, items) {
+			if (items.length === 0) return
+			await index.namespace(namespace).upsert([...items])
+		},
+		async deleteMany(namespace, ids) {
+			if (ids.length === 0) return 0
+			const {deleted} = await index.namespace(namespace).delete([...ids])
+			return deleted
 		},
 		async fetch(namespace, ids) {
 			const res = await index.namespace(namespace).fetch([...ids], {includeMetadata: true})
