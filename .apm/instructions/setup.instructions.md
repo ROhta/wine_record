@@ -34,5 +34,5 @@ pnpm run build
 
 ## インフラ（Terraform）
 
-- Vercel / Auth0 を `iac/` で Terraform 管理（State は HCP・リモート暗号化）。手順は [`iac/README.md`](../../iac/README.md)。
+- Vercel プロジェクトを `iac/` で Terraform 管理（State は HCP・リモート暗号化）。認可サーバー（WorkOS AuthKit）はダッシュボード管理で、目標状態は `specs/005-workos-auth-migration/contracts/workos-target-state.md`。手順は [`iac/README.md`](../../iac/README.md)。
 - 変更は「コード編集 → `terraform plan` で差分確認 → PR → `terraform apply`」。`plan` を 0 changes に保つ。

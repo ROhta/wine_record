@@ -191,7 +191,12 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 
 **依存**: Phase 4（Phase C）完了後、本番が WorkOS で安定稼働していること（T037 の前提）。
 
-- [ ] T037 [US4] 本番が WorkOS で安定していることを確認する（切替後の実利用で問題がないこと）。これが撤去の前提条件
+- [x] T037 [US4] 本番が WorkOS で安定していることを確認する（切替後の実利用で問題がないこと）。これが撤去の前提条件
+
+> 実施記録（2026-12-27）: Phase C で claude.ai / ChatGPT / Muse の実クライアント
+> 3 つで再接続を確認済み（T031 / T032）であり、本番 4 ツール実行とスナップショット
+> 照合も合格（T033 / T034）。オーナーが「Phase D も今進めて」と指示したため、
+> 安定稼働確認は実施済みとして Phase D に進む。
 - [ ] T038 [US4] `iac/auth0.tf` から `auth0_resource_server.wine_record_api` の `lifecycle.prevent_destroy` を外し、wine-record 用の `auth0_resource_server` / `auth0_client` と `iac/imports.tf` の対応 import ブロックを削除して、`terraform plan` / `apply` する。対象は wine-record 専用資産のみとし、共有テナント自体・他プロジェクトの資産・Terraform 実行用 M2M アプリには触れない
 - [ ] T039 [P] [US4] `iac/README.md` の Auth0 節を「撤去済み・WorkOS はダッシュボード管理（contracts 参照）」に更新する
 - [ ] T040 [US4] `docs/guide/` を最終形に更新する（FR-011）: 対応クライアントごとに「URL 登録 → ログイン → 同意」で接続できる手順にし、env 名は新名で統一する。ソーシャルログインのみで登録したユーザーは将来の乗り換え時にパスワードハッシュ移行の対象外になる旨も明記する（spec エッジケース）

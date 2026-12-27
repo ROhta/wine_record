@@ -1,6 +1,6 @@
 # セキュリティポリシー
 
-wine_record は、ラベル写真からワインを記録するリモート MCP サーバーです（Node/TypeScript・Express + Streamable HTTP・Vercel ホスト・Auth0 OAuth・Upstash Vector）。本書は、このリポジトリで実施しているセキュリティ対策の**索引**です。
+wine_record は、ラベル写真からワインを記録するリモート MCP サーバーです（Node/TypeScript・Express + Streamable HTTP・Vercel ホスト・WorkOS AuthKit OAuth・Upstash Vector）。本書は、このリポジトリで実施しているセキュリティ対策の**索引**です。
 
 ## 脆弱性の報告
 
@@ -19,10 +19,10 @@ wine_record は、ラベル写真からワインを記録するリモート MCP 
 
 ### 1. 認証・認可（アプリ層 OAuth）
 
-- `/mcp` は **Auth0 の OAuth 2.0** で保護しています。Bearer アクセストークン（JWT）を `express-oauth2-jwt-bearer` で検証し、未認証・無効なトークンは処理へ進ませず `401`（`WWW-Authenticate` ヘッダ付き）で遮断します（fail-closed）。
+- `/mcp` は **WorkOS AuthKit の OAuth 2.0** で保護しています。Bearer アクセストークン（JWT）を `express-oauth2-jwt-bearer` で検証し、未認証・無効なトークンは処理へ進ませず `401`（`WWW-Authenticate` ヘッダ付き）で遮断します（fail-closed）。
 - **RFC 9728**（Protected Resource Metadata）と **RFC 8707**（`resource` パラメータ）に対応し、claude.ai のリモートコネクタが HTTPS のみで接続できます。
 - 認証ゲートが有効になるのは、`OAUTH_ISSUER_BASE_URL` と `OAUTH_AUDIENCE` の**両方を設定したとき**だけです（ローカル開発では無効）。
-- Auth0 のテナント設定は Terraform で管理しています（後述の 8）。`prevent_destroy` により `client_id` と `audience` を不変に保ち、稼働中の接続を壊しません。
+- 認可サーバー（WorkOS AuthKit）の設定はダッシュボード管理で、目標状態を `specs/005-workos-auth-migration/contracts/workos-target-state.md` に正本化し、メタデータ実測でドリフトを検知します（後述の 8）。公開サインアップは無効化し、登録は招待／管理者作成のみに制限しています。
 
 ### 2. 入力検証・最小副作用
 
@@ -39,10 +39,9 @@ wine_record は、ラベル写真からワインを記録するリモート MCP 
 
 - シークレット（Upstash トークンなど）は環境変数で管理します。値はログやエラーに出力せず、出すのはフィールド名のみです。
 - `.env` は gitignore の対象です（コミットするのはテンプレートの `.env.example` のみ）。`*.tfvars` も gitignore します。
-- Terraform 実行用の資格情報（`VERCEL_API_TOKEN`・`AUTH0_DOMAIN`・`AUTH0_CLIENT_ID`・`AUTH0_CLIENT_SECRET`）は **HCP workspace の sensitive 環境変数**として管理します。**値をリポジトリ・tfvars・チャットに貼らないでください。**
+- Terraform 実行用の資格情報（`VERCEL_API_TOKEN`）は **HCP workspace の sensitive 環境変数**として管理します。**値をリポジトリ・tfvars・チャットに貼らないでください。**
 - Upstash の接続情報は **Vercel の Upstash 統合が所有**します（トークンの自動ローテーションを壊さないよう、Terraform では管理しません）。
-- connector の `client_secret` と、Terraform 実行用 M2M の `client_secret` は別物です（混同しないこと）。Terraform は connector の secret を宣言も `output` もしません。
-- リポジトリに機密値の literal を置きません（`specs/003` の受け入れ基準 SC-005: `git grep` で 0 件）。
+- リポジトリに機密値の literal を置きません（`git grep` で 0 件）。
 
 ### 5. シークレット漏洩の防止（GitHub）
 
@@ -64,8 +63,7 @@ wine_record は、ラベル写真からワインを記録するリモート MCP 
 
 ### 8. インフラ（IaC）
 
-- Vercel のプロジェクト設定と Auth0 のテナント設定を **Terraform で宣言的に管理**します（`iac/`）。State は **HCP Terraform（リモート・暗号化）** に置き、ローカルの state（`*.tfstate`）は gitignore します。
-- 重要なリソースには `lifecycle { prevent_destroy = true }` を設定し、誤った destroy / recreate を機械的に防ぎます。
+- Vercel のプロジェクト設定を **Terraform で宣言的に管理**します（`iac/`）。State は **HCP Terraform（リモート・暗号化）** に置き、ローカルの state（`*.tfstate`）は gitignore します。認可サーバー（WorkOS AuthKit）は Terraform 管理外で、目標状態の正本は `specs/005-workos-auth-migration/contracts/workos-target-state.md` です。
 - **ドリフト検知**として、`terraform plan` を常に「0 changes」に保つことで、コンソールでの黙示的な手動変更を検知します（憲章 原則 VI）。
 - Vercel エッジ層の Deployment Protection は**意図的に無効**（`none`）にし、保護の責務をアプリ層の OAuth に一本化しています（二重ゲートを避けるため）。
 

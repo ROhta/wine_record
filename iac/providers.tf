@@ -2,5 +2,3 @@
 provider "vercel" {
   team = var.vercel_team
 }
-
-provider "auth0" {}
