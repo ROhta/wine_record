@@ -42,5 +42,5 @@ export function combineScores(candidates: AspectScoreInput[], queriedAspects: re
 		}
 		return {wineId: c.wineId, score: roundScore(num / denom), aspectScores}
 	})
-	return results.sort((a, b) => b.score - a.score || (a.wineId < b.wineId ? -1 : a.wineId > b.wineId ? 1 : 0))
+	return results.toSorted((a, b) => b.score - a.score || (a.wineId < b.wineId ? -1 : a.wineId > b.wineId ? 1 : 0))
 }

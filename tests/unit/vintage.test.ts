@@ -28,13 +28,13 @@ describe("normalizeVintage", () => {
 	})
 
 	it("範囲外の年は throw（厳格）", () => {
-		expect(() => normalizeVintage(1500)).toThrowError(/ヴィンテージ年/)
-		expect(() => normalizeVintage("3000")).toThrowError(/ヴィンテージ年/)
-		expect(() => normalizeVintage(2020.5)).toThrowError(/ヴィンテージ年/)
+		expect(() => normalizeVintage(1500)).toThrow(/ヴィンテージ年/)
+		expect(() => normalizeVintage("3000")).toThrow(/ヴィンテージ年/)
+		expect(() => normalizeVintage(2020.5)).toThrow(/ヴィンテージ年/)
 	})
 
 	it("解釈不能値・不正型は throw（厳格）", () => {
-		expect(() => normalizeVintage("abc")).toThrowError(/解釈できません/)
-		expect(() => normalizeVintage(true)).toThrowError(/型が不正/)
+		expect(() => normalizeVintage("abc")).toThrow(/解釈できません/)
+		expect(() => normalizeVintage(true)).toThrow(/型が不正/)
 	})
 })

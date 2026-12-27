@@ -1,4 +1,4 @@
-import {EXPRESSION_CATEGORIES, type ExpressionCategory, type WineColor} from "../domain/taxonomy.js"
+import {EXPRESSION_CATEGORIES, parseWineColor, type ExpressionCategory, type WineColor} from "../domain/taxonomy.js"
 import type {RegionPath} from "../domain/region.js"
 import type {Vintage} from "../domain/wineRecord.js"
 import type {FieldError} from "../domain/recordInput.js"
@@ -36,8 +36,7 @@ function str(v: unknown): string | null {
 }
 
 function colorFromMeta(m: Metadata): WineColor | null {
-	const c = m["color"]
-	return c === "white" || c === "red" ? (c as WineColor) : null
+	return parseWineColor(m["color"])
 }
 
 function vintageFromMeta(m: Metadata): Vintage {
@@ -85,10 +84,7 @@ export function createSearchWines(deps: SearchWinesDeps) {
 		// 構造のみ（FR-012）: overall を走査し exact フィルタ → wineId 昇順（意味順位なし）。
 		if (!hasAspectPhrases(q)) {
 			const all = await deps.store.scan("overall")
-			const items = all
-				.filter((r): r is {id: string; metadata: Metadata} => r.metadata !== null && matchesStructural(r.metadata, q))
-				.map(r => toItem(r.id, r.metadata))
-				.sort(byWineId)
+			const items = all.flatMap(({id, metadata}) => (metadata !== null && matchesStructural(metadata, q) ? [toItem(id, metadata)] : [])).toSorted(byWineId)
 			return {ok: true, items: items.slice(0, q.limit)}
 		}
 
@@ -103,12 +99,12 @@ export function createSearchWines(deps: SearchWinesDeps) {
 				scoresByWine.set(h.id, entry)
 			}
 		}
-		const candidateIds = [...scoresByWine.keys()]
+		const candidateIds = scoresByWine.keys().toArray()
 		if (candidateIds.length === 0) return {ok: true, items: []}
 
 		// overall からハイドレート（表示情報＋構造フィルタの源）。
 		const fetched = await deps.store.fetch("overall", candidateIds)
-		const metaById = new Map(fetched.filter((f): f is {id: string; metadata: Metadata} => f.metadata !== null).map(f => [f.id, f.metadata] as const))
+		const metaById = new Map(fetched.flatMap(({id, metadata}) => (metadata === null ? [] : [[id, metadata] as const])))
 
 		const candidates: AspectScoreInput[] = []
 		for (const id of candidateIds) {

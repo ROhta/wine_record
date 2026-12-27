@@ -63,7 +63,7 @@ const EXPECTED: Record<TasteStageAxis, Record<WineColor, ExpectedCell>> = {
 
 describe("段階表現 → JSA 変換（spec 006 T001 / FR-004）", () => {
 	it("軸の一覧と段階ラベル値域が contracts どおりである", () => {
-		expect([...TASTE_STAGE_AXES].sort()).toEqual(Object.keys(LABELS).sort())
+		expect(TASTE_STAGE_AXES.toSorted()).toEqual(Object.keys(LABELS).toSorted())
 		for (const axis of TASTE_STAGE_AXES) {
 			expect(STAGE_LABELS[axis]).toEqual(LABELS[axis])
 		}
@@ -73,7 +73,7 @@ describe("段階表現 → JSA 変換（spec 006 T001 / FR-004）", () => {
 		for (const color of ["white", "red"] as const) {
 			it(`${axis} × ${color} の全セルが contracts どおりに変換される`, () => {
 				const expected = EXPECTED[axis][color]
-				LABELS[axis].forEach((label, i) => {
+				for (const [i, label] of LABELS[axis].entries()) {
 					const result = convertTasteStage(axis, label, color)
 					const term = expected.terms[i]
 					if (term === null || term === undefined) {
@@ -88,7 +88,7 @@ describe("段階表現 → JSA 変換（spec 006 T001 / FR-004）", () => {
 							term,
 						})
 					}
-				})
+				}
 			})
 
 			it(`${axis} × ${color} の変換先タグがタクソノミーの当該サブカテゴリ内に存在する`, () => {

@@ -48,4 +48,11 @@ describe("createVerifierFromMiddleware（auth0 ミドルウェア → TokenVerif
 		const rejecting: RequestHandler = () => Promise.reject(new Error("boom"))
 		expect(await createVerifierFromMiddleware(rejecting).verify(reqWith("Bearer x"))).toEqual({ok: false, reason: "invalid"})
 	})
+
+	it("ミドルウェアが同期 throw しても ok=false に倒す（例外を投げない）", async () => {
+		const throwing: RequestHandler = () => {
+			throw new Error("boom")
+		}
+		expect(await createVerifierFromMiddleware(throwing).verify(reqWith("Bearer x"))).toEqual({ok: false, reason: "invalid"})
+	})
 })

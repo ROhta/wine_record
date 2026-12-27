@@ -23,7 +23,7 @@ export function asRecord(v: unknown): Record<string, unknown> {
 
 /** RegionPath を 国→地方→地区→村 の順の非空文字列配列に平坦化する（null/空は除外）。 */
 export function regionToParts(region: RegionPath): string[] {
-	return [region.country, region.region, region.subregion, region.commune].filter((x): x is string => typeof x === "string" && x !== "")
+	return [region.country, region.region, region.subregion, region.commune].filter(x => x !== null).filter(x => x !== "")
 }
 
 /** 入力（型不定）を RegionPath に正規化する。各層は空・非文字列なら null。 */

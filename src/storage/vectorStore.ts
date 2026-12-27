@@ -51,7 +51,7 @@ export function createVectorStore(config: Config): VectorStore {
 		},
 		async fetch(namespace, ids) {
 			const res = await index.namespace(namespace).fetch([...ids], {includeMetadata: true})
-			return res.filter((v): v is NonNullable<typeof v> => v !== null).map(v => ({id: String(v.id), metadata: v.metadata ?? null}))
+			return res.filter(v => v !== null).map(v => ({id: String(v.id), metadata: v.metadata ?? null}))
 		},
 		async query(namespace, opts) {
 			const res = await index.namespace(namespace).query({data: opts.data, topK: opts.topK})

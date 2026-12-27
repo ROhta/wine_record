@@ -8,7 +8,10 @@ type AspectNamespace = Exclude<Namespace, "overall">
 /** `overall` namespace 用の結合テキスト（名前+生産者+産地+全表現）。埋め込みモデルでベクトル化される。 */
 export function buildOverallText(r: WineRecord): string {
 	const parts = [r.name, r.producer, ...regionToParts(r.region), ...r.appearanceTerms, ...r.aromaTerms, ...r.tasteTerms]
-	return parts.filter((x): x is string => typeof x === "string" && x.trim() !== "").join(" ")
+	return parts
+		.filter(x => x !== null)
+		.filter(x => x.trim() !== "")
+		.join(" ")
 }
 
 /**

@@ -126,7 +126,7 @@ export default defineConfig({
 			{
 				files: ["src/**/*.ts", "tests/**/*.ts"],
 				env: {
-					es2023: true,
+					es2025: true,
 					node: true,
 				},
 			},
@@ -169,7 +169,7 @@ export default defineConfig({
 		// 宣言ファイルの利用者はいないため生成しない。依存は external のまま。
 		ssr: "src/server.ts",
 		outDir: "dist",
-		target: "es2023",
+		target: "es2025",
 		sourcemap: true,
 		minify: false,
 	},

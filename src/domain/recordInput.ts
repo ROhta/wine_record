@@ -43,16 +43,12 @@ export type ValidationResult = {ok: true; value: ValidatedRecord} | {ok: false; 
 
 /** ある色・カテゴリで許可される全用語の集合（サブカテゴリ横断）。 */
 function collectAllowedTerms(taxonomy: ExpressionTaxonomy, color: WineColor, category: ExpressionCategory): Set<string> {
-	const set = new Set<string>()
-	for (const sub of taxonomy[color][category]) {
-		for (const term of sub.terms) set.add(term)
-	}
-	return set
+	return new Set(taxonomy[color][category].values().flatMap(sub => sub.terms))
 }
 
 function asStringArray(v: unknown): string[] {
 	if (!Array.isArray(v)) return []
-	return v.filter((x): x is string => typeof x === "string")
+	return v.filter(x => typeof x === "string")
 }
 
 /**
@@ -99,7 +95,7 @@ export function validateRecordInput(input: unknown, taxonomy: ExpressionTaxonomy
 	} catch (e) {
 		errors.push({
 			field: "vintage",
-			message: e instanceof Error ? e.message : "不正なヴィンテージです",
+			message: Error.isError(e) ? e.message : "不正なヴィンテージです",
 		})
 	}
 

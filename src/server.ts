@@ -242,7 +242,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 					const s = it.aspectScores?.[c]
 					return s === undefined ? null : `${CATEGORY_LABELS[c]} ${s.toFixed(3)}`
 				})
-					.filter((x): x is string => x !== null)
+					.filter(x => x !== null)
 					.join("・")
 				return `${head} — スコア ${it.score.toFixed(3)}${breakdown !== "" ? `（${breakdown}）` : ""}`
 			})
@@ -438,7 +438,12 @@ function buildKeepalive(config: Config, store: VectorStore): KeepaliveGate | nul
 	if (!config.cronSecret) return null
 	// 存在しない id の fetch は空を返すだけの読み取り。Upstash の REQUESTS に 1 件計上され活動扱いになる想定
 	// （本番の cron 実行後に REQUESTS の増加で確認する。増えなければ range/query に切り替える）。
-	return {secret: config.cronSecret, ping: () => store.fetch("overall", ["keepalive"]).then(() => undefined)}
+	return {
+		secret: config.cronSecret,
+		ping: async () => {
+			await store.fetch("overall", ["keepalive"])
+		},
+	}
 }
 
 /**
@@ -460,6 +465,6 @@ export function start(): void {
 }
 
 // 直接実行された場合のみ起動（`vpx --watch src/server.ts` / `node dist/server.js`）
-if (process.argv[1] !== undefined && import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.main) {
 	start()
 }

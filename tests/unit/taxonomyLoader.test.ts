@@ -1,6 +1,5 @@
 import {describe, it, expect} from "vite-plus/test"
-import {fileURLToPath} from "node:url"
-import {dirname, join} from "node:path"
+import {join} from "node:path"
 import {parseTaxonomy, loadTaxonomyFromFile} from "../../src/domain/taxonomyLoader.js"
 
 const minValid = {
@@ -29,13 +28,12 @@ describe("parseTaxonomy", () => {
 			...minValid,
 			white: {...minValid.white, appearance: [{name: "清澄度", selectCount: 1, terms: []}]},
 		}
-		expect(() => parseTaxonomy(bad)).toThrowError(/white\.appearance/)
+		expect(() => parseTaxonomy(bad)).toThrow(/white\.appearance/)
 	})
 })
 
 describe("loadTaxonomyFromFile（実データ検証）", () => {
-	const here = dirname(fileURLToPath(import.meta.url))
-	const path = join(here, "../../src/data/jsa-taxonomy.json")
+	const path = join(import.meta.dirname, "../../src/data/jsa-taxonomy.json")
 
 	it("src/data/jsa-taxonomy.json を読み込み・検証し、転記内容が正しい", () => {
 		const t = loadTaxonomyFromFile(path)
