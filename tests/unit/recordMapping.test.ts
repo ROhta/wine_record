@@ -16,6 +16,17 @@ const rec: WineRecord = {
 	tasteTerms: ["軽い"],
 	imageUrl: null,
 	recordedAt: "2026-06-18T00:00:00.000Z",
+	style: null,
+	grapeVarieties: [],
+	rating: null,
+	alcoholPercent: null,
+	drankAt: null,
+	purchasedAt: null,
+	drankPlace: null,
+	impression: null,
+	memo: null,
+	nameAlt: null,
+	producerAlt: null,
 }
 
 describe("buildOverallText", () => {
