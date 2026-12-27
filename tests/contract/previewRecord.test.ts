@@ -35,6 +35,9 @@ describe("preview_record 契約", () => {
 		expect(sc.preview.color).toBe("white")
 		expect(sc.preview.vintage).toBe(2020)
 		expect(sc.preview.region.country).toBe("フランス")
+		// spec 006 Phase 1 はツール契約に触れず挙動不変: 拡張フィールド
+		// （style 等）は Phase 2 まで preview の公開形に含めない
+		expect(Object.keys(sc.preview).sort()).toEqual(["name", "color", "producer", "region", "vintage", "importer", "store", "appearanceTerms", "aromaTerms", "tasteTerms", "imageUrl"].sort())
 		expect(upserts).toHaveLength(0) // 読み取り専用＝副作用なし
 	})
 

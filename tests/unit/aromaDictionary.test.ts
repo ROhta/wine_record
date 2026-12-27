@@ -121,8 +121,10 @@ describe("香り自由記述 → JSA 香り語彙（spec 006 T002 / FR-006）", 
 	})
 
 	it("変換先タグは重複排除する（順序は初出順）", () => {
-		const result = convertAromaDescriptors(["Lemon", "Orange", "Lime"], "white")
-		expect(result.terms).toEqual(["柑橘類"])
+		// 重複する柑橘類（Lemon/Orange）の間に別タグを挟み、重複排除後も
+		// 初出順（柑橘類 → アカシア）が保たれることを検証する
+		const result = convertAromaDescriptors(["Lemon", "White flowers", "Orange"], "white")
+		expect(result.terms).toEqual(["柑橘類", "アカシア"])
 	})
 
 	it("辞書に無い語は未変換になる", () => {
