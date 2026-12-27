@@ -37,30 +37,7 @@ describe("preview_record 契約", () => {
 		expect(sc.preview.region.country).toBe("フランス")
 		// spec 006 Phase 2（T012）: preview の公開形に拡張フィールド 11 項目を含む
 		expect(Object.keys(sc.preview).sort()).toEqual(
-			[
-				"name",
-				"color",
-				"producer",
-				"region",
-				"vintage",
-				"importer",
-				"store",
-				"appearanceTerms",
-				"aromaTerms",
-				"tasteTerms",
-				"imageUrl",
-				"style",
-				"grapeVarieties",
-				"rating",
-				"alcoholPercent",
-				"drankAt",
-				"purchasedAt",
-				"drankPlace",
-				"impression",
-				"memo",
-				"nameAlt",
-				"producerAlt",
-			].sort(),
+			["name", "color", "producer", "region", "vintage", "importer", "store", "appearanceTerms", "aromaTerms", "tasteTerms", "imageUrl", "style", "grapeVarieties", "rating", "alcoholPercent", "drankAt", "purchasedAt", "drankPlace", "impression", "memo", "nameAlt", "producerAlt"].sort(),
 		)
 		expect(upserts).toHaveLength(0) // 読み取り専用＝副作用なし
 	})
