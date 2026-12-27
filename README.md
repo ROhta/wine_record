@@ -1,6 +1,6 @@
 # wine_record
 
-ラベル写真から飲んだワインを記録するリモート MCP サーバー（Node/TypeScript・Express + Streamable HTTP・Vercel ホスト・Auth0 OAuth・Upstash Vector）。
+ラベル写真から飲んだワインを記録するリモート MCP サーバー（Node/TypeScript・Express + Streamable HTTP・Vercel ホスト・WorkOS AuthKit OAuth・Upstash Vector）。
 
 ## ドキュメント
 
@@ -27,7 +27,7 @@
 
 ### インフラ・運用
 
-- [Vercel / Auth0 の Terraform 管理（HCP）](iac/README.md)
+- [Vercel の Terraform 管理（HCP）](iac/README.md)
 - vinica 履歴インポート（実施済み）: `pnpm run import:vinica -- <入力CSV>`（既定 dry-run、`--probe` / `--apply` / `--rollback`）。手順と契約は [spec 007 quickstart](specs/007-history-import/quickstart.md) と [CLI 契約](specs/007-history-import/contracts/import-cli.md) を参照
 
 ### セキュリティ
@@ -39,4 +39,4 @@
 本リポジトリ自体が、ラベル写真からワインを記録するリモート MCP サーバーである。共通 MCP パッケージは消費しない（`apm.yml` の `dependencies.mcp` は空）。提供するツールと接続方法は以下を参照。
 
 - [MCP ツール一覧](docs/guide/mcp-tools.md)
-- [Claude から使う（OAuth コネクタ）](docs/guide/connect-claude.md)
+- [クライアントから使う（OAuth コネクタ）](docs/guide/connect-claude.md)
