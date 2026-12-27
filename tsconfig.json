@@ -1,4 +1,6 @@
 {
+	// 共通設定は @tsconfig/strictest を継承する。Vercel のビルドは間接依存の継承元を見つけられないため、
+	// package.json の devDependencies にも @tsconfig/strictest を置いている。消すと本番のビルドが失敗する。
 	"extends": "@rohta/toolchain-config/tsconfig.json",
 	"compilerOptions": {
 		"module": "NodeNext",

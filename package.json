@@ -24,6 +24,7 @@
 	"devDependencies": {
 		"@modelcontextprotocol/ext-apps": "^2.2.0",
 		"@rohta/toolchain-config": "github:ROhta/apm-config#d9acfd6e44e473b4a84aab1bd569592bec21fe6b&path:/packages/toolchain-config",
+		"@tsconfig/strictest": "^2.0.9",
 		"@types/express": "^5.0.6",
 		"@types/node": "^26.6.12",
 		"@vercel/blob": "^3.0.1",

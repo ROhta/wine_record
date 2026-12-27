@@ -45,6 +45,9 @@ importers:
       '@rohta/toolchain-config':
         specifier: github:ROhta/apm-config#d9acfd6e44e473b4a84aab1bd569592bec21fe6b&path:/packages/toolchain-config
         version: https://codeload.github.com/ROhta/apm-config/tar.gz/d9acfd6e44e473b4a84aab1bd569592bec21fe6b#path:/packages/toolchain-config
+      '@tsconfig/strictest':
+        specifier: ^2.0.9
+        version: 2.0.9
       '@types/express':
         specifier: ^5.0.6
         version: 5.0.6
