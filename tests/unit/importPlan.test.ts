@@ -3,6 +3,11 @@ import {createHash} from "node:crypto"
 import {createImportPlan, deriveWineId, parseRecordedAt} from "../../src/import/importPlan.js"
 import {makePostsRow} from "../fixtures/postsRow.js"
 
+// 計画生成が保存境界（VectorStore 生成）に触れたら検出できるよう、実際の保存境界をモックする。
+// importPlan が将来 createVectorStore を import して呼ぶ回帰が入れば、ここで記録される
+const {createVectorStoreMock} = vi.hoisted(() => ({createVectorStoreMock: vi.fn()}))
+vi.mock("../../src/storage/vectorStore.js", () => ({createVectorStore: createVectorStoreMock}))
+
 describe("ID 導出（vinica- + sha256(投稿日時 + ワイン名) 先頭 32 hex）", () => {
 	it("同じ行から常に同じ ID が導かれ、形式は vinica- + 32 hex", () => {
 		const id = deriveWineId("2024/01/15 21:30", "テストワイン")
@@ -120,14 +125,13 @@ describe("計画生成（dry-run の中核）", () => {
 		})
 	})
 
-	it("計画生成は書き込みを一切行わない（書き込み先を受け取らない純粋処理で、繰り返しても同じ計画になる）", () => {
-		const store = {upsert: vi.fn(), delete: vi.fn()}
+	it("計画生成は書き込みを一切行わない（保存境界に触れず、繰り返しても同じ計画になる）", () => {
+		createVectorStoreMock.mockClear()
 		const rows = [makePostsRow(), makePostsRow({"ワイン名(名称1)": "", スタイル: "不明", 投稿日時: "2024/01/16 21:30"})]
 		const first = createImportPlan(rows)
 		const second = createImportPlan(rows)
 		expect(second).toEqual(first)
-		expect(store.upsert).not.toHaveBeenCalled()
-		expect(store.delete).not.toHaveBeenCalled()
+		expect(createVectorStoreMock).not.toHaveBeenCalled()
 	})
 
 	it("空入力では全件数 0 の計画になる", () => {
