@@ -28,6 +28,7 @@
 ### インフラ・運用
 
 - [Vercel / Auth0 の Terraform 管理（HCP）](iac/README.md)
+- vinica 履歴インポート（実施済み）: `pnpm run import:vinica -- <入力CSV>`（既定 dry-run、`--probe` / `--apply` / `--rollback`）。手順と契約は [spec 007 quickstart](specs/007-history-import/quickstart.md) と [CLI 契約](specs/007-history-import/contracts/import-cli.md) を参照
 
 ### セキュリティ
 
