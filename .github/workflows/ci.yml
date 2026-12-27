@@ -20,7 +20,7 @@ jobs:
     steps:
       # リポジトリポリシーによりアクションは commit SHA 固定が必須（sha_pinning_required）。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ROhta/apm-config/.github/actions/setup-node-pnpm@62a36277a1ff5371b9284bea3fc23e6147971df5
+      - uses: ROhta/apm-config/.github/actions/setup-node-pnpm@4959d9300becf6273d2cf5c11e5ec23386795d76
       # mise.toml（SSoT）と package.json の pnpm 版が乖離していないことを検証する。
       - run: mise run check-versions
         env:
