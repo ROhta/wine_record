@@ -136,13 +136,13 @@ probe 失敗時にその ID が全 namespace から消えること、rollback �
 
 ### テスト（★先行）
 
-- [ ] T017 [US2] CLI の引数解析と表示のテストを追加する（`tests/unit/importCli.test.ts` 等、入口の薄さを保てる単位で）: 既定が dry-run であること、`--probe` / `--apply` / `--rollback <レポート>` / `--report <path>` の解析、未知オプションと入力ファイル欠落のエラー、dry-run 表示に対象件数・除外行と理由・検証エラー・未変換集計・推定色一覧が含まれること、終了コード（成功 0、検証エラー・入力形式不正・認証情報欠落・probe 失敗・書き込み失敗は 1）が contracts どおりであること ★先行・失敗を確認
+- [x] T017 [US2] CLI の引数解析と表示のテストを追加する（`tests/unit/importCli.test.ts` 等、入口の薄さを保てる単位で）: 既定が dry-run であること、`--probe` / `--apply` / `--rollback <レポート>` / `--report <path>` の解析、未知オプションと入力ファイル欠落のエラー、dry-run 表示に対象件数・除外行と理由・検証エラー・未変換集計・推定色一覧が含まれること、終了コード（成功 0、検証エラー・入力形式不正・認証情報欠落・probe 失敗・書き込み失敗は 1）が contracts どおりであること ★先行・失敗を確認
 
 ### 実装
 
-- [ ] T018 `scripts/import-vinica.ts` を新規作成する: 引数解析と表示のみの薄い CLI（ロジックは `src/import/`）。既定 dry-run（書き込みなし、レポートは `--report` 指定時のみ計画を書き出す。認証情報がある場合は既存 ID と照合しスキップ見込み件数を追加表示）、`--probe` / `--apply` / `--rollback` は環境変数 `UPSTASH_VECTOR_REST_URL` / `UPSTASH_VECTOR_REST_TOKEN` を `loadConfig` 経由で読み、欠落時はフィールド名のみ示してエラー終了する（値は出力しない、FR-010）。入力 CSV の sha256 をレポートに記録する（research D8）
-- [ ] T019 [P] `package.json` に `import:vinica` スクリプトを追加し、`tsconfig.json` の include に `scripts` を加え、`.gitignore` にレポートファイル（`import-report-*.json`）を追加する。サーバーのビルド成果物（`vp build`）に CLI が混入しないことを確認する
-- [ ] T020 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。既存テスト全件緑とツール契約不変（quickstart 7）を含む
+- [x] T018 `scripts/import-vinica.ts` を新規作成する: 引数解析と表示のみの薄い CLI（ロジックは `src/import/`）。既定 dry-run（書き込みなし、レポートは `--report` 指定時のみ計画を書き出す。認証情報がある場合は既存 ID と照合しスキップ見込み件数を追加表示）、`--probe` / `--apply` / `--rollback` は環境変数 `UPSTASH_VECTOR_REST_URL` / `UPSTASH_VECTOR_REST_TOKEN` を `loadConfig` 経由で読み、欠落時はフィールド名のみ示してエラー終了する（値は出力しない、FR-010）。入力 CSV の sha256 をレポートに記録する（research D8）
+- [x] T019 [P] `package.json` に `import:vinica` スクリプトを追加し、`tsconfig.json` の include に `scripts` を加え、`.gitignore` にレポートファイル（`import-report-*.json`）を追加する。サーバーのビルド成果物（`vp build`）に CLI が混入しないことを確認する
+- [x] T020 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。既存テスト全件緑とツール契約不変（quickstart 7）を含む
 
 **チェックポイント**: Phase 4 完了 = CLI から全モードを実行でき、dry-run が本番結果を予告する。実機実行の準備が整う
 
