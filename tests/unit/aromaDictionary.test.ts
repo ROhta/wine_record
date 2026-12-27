@@ -1,17 +1,8 @@
 import {describe, it, expect} from "vite-plus/test"
 import {convertAromaDescriptors, lookupAromaTerm, AROMA_DICTIONARY} from "../../src/domain/aromaDictionary.js"
-import rawTaxonomy from "../../src/data/jsa-taxonomy.json" with {type: "json"}
-import {parseTaxonomy} from "../../src/domain/taxonomyLoader.js"
+import {JSA_TAXONOMY} from "../../src/domain/taxonomy.js"
 
-/**
- * spec 006 T002: 香り辞書の contracts 突合。
- * オラクルは specs/006-record-columns/contracts/conversion-tables.md の辞書表
- * （vinica 実測 75 語 × 白/赤。null は当該 color で変換なし）。
- * 変換先タグがタクソノミーの当該 color・香りカテゴリ内に存在することも担保する。
- */
-const taxonomy = parseTaxonomy(rawTaxonomy)
-
-/** [vinica 語, 白の変換先, 赤の変換先] */
+/** [vinica 語, 白, 赤]。specs/006-record-columns/contracts/conversion-tables.md の辞書表。 */
 const EXPECTED: readonly (readonly [string, string | null, string | null])[] = [
 	["Wooden barrels", "木樽からのニュアンス", "木樽からのニュアンス"],
 	["Grapefruit", "柑橘類", null],
@@ -92,59 +83,28 @@ const EXPECTED: readonly (readonly [string, string | null, string | null])[] = [
 
 describe("香り自由記述 → JSA 香り語彙（spec 006 T002 / FR-006）", () => {
 	it("辞書は contracts の 75 語ちょうどを持つ", () => {
-		expect(Object.keys(AROMA_DICTIONARY.entries).toSorted()).toEqual(EXPECTED.map(([word]) => word).toSorted())
+		expect(Object.keys(AROMA_DICTIONARY).toSorted()).toEqual(EXPECTED.map(([word]) => word).toSorted())
 	})
 
-	it("75 語 × 白/赤の変換先が contracts の辞書表どおりである", () => {
-		for (const [word, white, red] of EXPECTED) {
-			expect(lookupAromaTerm(word, "white"), `${word} (white)`).toBe(white)
-			expect(lookupAromaTerm(word, "red"), `${word} (red)`).toBe(red)
-		}
-	})
-
-	it("変換先タグがすべてタクソノミーの当該 color・香りカテゴリ内に存在する", () => {
-		for (const color of ["white", "red"] as const) {
-			const aromaTerms = new Set(taxonomy[color].aroma.flatMap(sub => sub.terms))
-			for (const [word] of EXPECTED) {
-				const term = lookupAromaTerm(word, color)
-				if (term !== null) {
-					expect(aromaTerms.has(term), `${word} -> ${term} (${color})`).toBe(true)
-				}
+	it("75 語 × 白/赤の変換先が contracts どおりで、タクソノミーの香りにある", () => {
+		for (const [index, color] of (["white", "red"] as const).entries()) {
+			const allowed = JSA_TAXONOMY[color].aroma.flatMap(sub => sub.terms)
+			for (const row of EXPECTED) {
+				const term = lookupAromaTerm(row[0], color)
+				expect(term, `${row[0]} (${color})`).toBe(row[index + 1])
+				if (term !== null) expect(allowed).toContain(term)
 			}
 		}
 	})
 
-	it("カンマ区切りを分解し、大文字小文字と前後空白を正規化して照合する", () => {
-		const result = convertAromaDescriptors(["Lemon, Grapefruit", "  white FLOWERS "], "white")
-		expect(result.terms).toEqual(["柑橘類", "アカシア"])
-		expect(result.unconverted).toEqual([])
+	it("カンマ区切り・大文字小文字・空白を正規化し、変換先は初出順で重複を除く", () => {
+		expect(convertAromaDescriptors(["", " , ", "Lemon, Grapefruit,", "  white FLOWERS ", "Orange"], "white")).toEqual({terms: ["柑橘類", "アカシア"], unconverted: []})
 	})
 
-	it("変換先タグは重複排除する（順序は初出順）", () => {
-		// 重複する柑橘類（Lemon/Orange）の間に別タグを挟み、重複排除後も
-		// 初出順（柑橘類 → アカシア）が保たれることを検証する
-		const result = convertAromaDescriptors(["Lemon", "White flowers", "Orange"], "white")
-		expect(result.terms).toEqual(["柑橘類", "アカシア"])
-	})
-
-	it("辞書に無い語は未変換になる", () => {
-		const result = convertAromaDescriptors(["Durian"], "white")
-		expect(result.terms).toEqual([])
-		expect(result.unconverted).toEqual([{field: "aromaDescriptors", value: "Durian", reason: "no-mapping"}])
-	})
-
-	it("当該 color で変換先が無い語は未変換になる", () => {
-		const result = convertAromaDescriptors(["Blackberry", "Alcohol"], "white")
-		expect(result.terms).toEqual([])
-		expect(result.unconverted).toEqual([
-			{field: "aromaDescriptors", value: "Blackberry", reason: "no-mapping"},
-			{field: "aromaDescriptors", value: "Alcohol", reason: "no-mapping"},
-		])
-	})
-
-	it("空要素は無視する", () => {
-		const result = convertAromaDescriptors(["", " , ", "Lemon,"], "white")
-		expect(result.terms).toEqual(["柑橘類"])
-		expect(result.unconverted).toEqual([])
+	it("辞書に無い語と、その色の変換先が無い語は未変換になる", () => {
+		expect(convertAromaDescriptors(["Durian", "Blackberry", "Alcohol"], "white")).toEqual({
+			terms: [],
+			unconverted: ["Durian", "Blackberry", "Alcohol"].map(value => ({field: "aromaDescriptors", value, reason: "no-mapping"})),
+		})
 	})
 })

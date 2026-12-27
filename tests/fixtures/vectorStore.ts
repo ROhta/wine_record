@@ -20,14 +20,6 @@ export function makeFakeStore(): {store: VectorStore; upserts: RecordedUpsert[]}
 	return {store, upserts}
 }
 
-/** 副作用を記録しない空の VectorStore（読み取り専用ツールのテスト用）。 */
-export const noStore: VectorStore = {
-	upsert: () => Promise.resolve(),
-	fetch: () => Promise.resolve([]),
-	query: () => Promise.resolve([]),
-	scan: () => Promise.resolve([]),
-}
-
 /** 検索テスト用フェイクの構成。 */
 export interface SearchStoreConfig {
 	/** 観点別 namespace の query 結果（id+score）。query は topK 件にスライスして返す。 */
@@ -36,13 +28,6 @@ export interface SearchStoreConfig {
 	records?: Record<string, Metadata>
 }
 
-/**
- * 観点独立検索のための読み取り専用フェイク VectorStore（004）。
- * - `query(ns)` は構成の `queryHits[ns]` を topK 件返す（観点別の意味スコアを差し込む）。
- * - `fetch("overall", ids)` は `records` から該当 id のメタデータを返す（ハイドレート）。
- * - `scan("overall")` は `records` 全件を返す（構造のみ検索 FR-012）。
- * - `upsert` は副作用なし（読み取り専用ツールの検証用）。
- */
 export function makeSearchStore(config: SearchStoreConfig): VectorStore {
 	const hits = config.queryHits ?? {}
 	const records = config.records ?? {}

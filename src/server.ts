@@ -1,114 +1,90 @@
 import {createHash, randomUUID, timingSafeEqual} from "node:crypto"
-import express from "express"
+import express, {type Express, type Request, type RequestHandler, type Response} from "express"
 import {rateLimit} from "express-rate-limit"
 import helmet from "helmet"
 import {z} from "zod"
 import {McpServer} from "@modelcontextprotocol/sdk/server/mcp.js"
 import {StreamableHTTPServerTransport} from "@modelcontextprotocol/sdk/server/streamableHttp.js"
 import type {CallToolResult} from "@modelcontextprotocol/sdk/types.js"
+import {buildProtectedResourceMetadata, buildWwwAuthenticate} from "./auth/protectedResourceMetadata.js"
+import {createOAuthVerifier, type TokenVerifier} from "./auth/tokenVerifier.js"
 import {loadConfig, type Config} from "./config.js"
-import {parseTaxonomy} from "./domain/taxonomyLoader.js"
-// 実行時の fs 読み込みはサーバーレスの関数バンドルに同梱されない（ENOENT）ため、import でバンドルへ取り込む。
-import rawTaxonomy from "./data/jsa-taxonomy.json" with {type: "json"}
-import {createVectorStore, type VectorStore} from "./storage/vectorStore.js"
-import {createRecordWine, type RecordWineResult} from "./tools/recordWine.js"
-import {createPreviewRecord, type PreviewRecordResult} from "./tools/previewRecord.js"
-import {createGetJsaTaxonomy, type GetJsaTaxonomyResult} from "./tools/getJsaTaxonomy.js"
-import {createSearchWines, type SearchResult} from "./search/searchWines.js"
-import {regionToParts} from "./domain/region.js"
+import type {Result} from "./domain/fieldReader.js"
+import {validateRecordInput, type ValidationResult} from "./domain/recordInput.js"
+import {regionToParts, type RegionPath} from "./domain/region.js"
+import {EXPRESSION_CATEGORIES, JSA_TAXONOMY} from "./domain/taxonomy.js"
 import {WINE_STYLE_LABELS} from "./domain/wineRecord.js"
-import {EXPRESSION_CATEGORIES, type ExpressionCategory} from "./domain/taxonomy.js"
-import type {FieldError} from "./domain/recordInput.js"
-import {type TokenVerifier, createOAuthVerifier} from "./auth/tokenVerifier.js"
-import {buildProtectedResourceMetadata, resourceMetadataUrl} from "./auth/protectedResourceMetadata.js"
-import {buildWwwAuthenticate} from "./auth/wwwAuthenticate.js"
+import {SEARCH_AXES} from "./search/searchQuery.js"
+import {createSearchWines, type SearchResult} from "./search/searchWines.js"
+import {createVectorStore} from "./storage/vectorStore.js"
+import {getJsaTaxonomy, type GetJsaTaxonomyResult} from "./tools/getJsaTaxonomy.js"
+import {createRecordWine, type RecordWineResult} from "./tools/recordWine.js"
 
-/**
- * 認証ゲートの依存（OAuth 2.1 リソースサーバー）。`verifier` でトークンを検証し、
- * `issuerBaseUrl`/`audience` から RFC 9728 メタデータと WWW-Authenticate を生成する。
- * テストはフェイク verifier を注入、本番は config.auth から createOAuthVerifier を注入。
- */
+export interface McpServerDeps {
+	recordWine: (input: unknown) => Promise<RecordWineResult>
+	previewRecord: (input: unknown) => ValidationResult
+	getJsaTaxonomy: (input: unknown) => GetJsaTaxonomyResult
+	searchWines: (input: unknown) => Promise<SearchResult>
+}
+
 export interface AuthGate {
-	verifier: TokenVerifier
+	verify: TokenVerifier
 	issuerBaseUrl: string
 	audience: string
 }
 
-/**
- * Upstash 休止防止 cron の依存。Upstash Vector の Free プランは無操作が続くとインデックスを
- * 休止させ、休止中は Vercel のデプロイが "Resource provisioning failed" で失敗する。
- * Vercel Cron が `Authorization: Bearer <secret>` 付きで GET /cron/keepalive を叩き、`ping` で
- * 軽い読み取りを 1 回流して「活動あり」にする。
- */
 export interface KeepaliveGate {
 	secret: string
-	ping: () => Promise<void>
+	ping: () => Promise<unknown>
 }
 
-/**
- * MCP サーバーの依存。MCP 層は「ツール契約 ⇄ ドメイン結果」の変換だけを担い、
- * 永続化やタクソノミーには直接依存しない（ハンドラ越しに注入）。
- */
-export interface McpServerDeps {
-	recordWine: (input: unknown) => Promise<RecordWineResult>
-	/** preview_record: 下書きを正規化・検証して「保存される内容」を返す（読み取り専用）。 */
-	previewRecord: (input: unknown) => PreviewRecordResult
-	/** get_jsa_taxonomy: 表現選択の語彙を color 別・カテゴリ別に返す（読み取り専用・US2）。 */
-	getJsaTaxonomy: (input: unknown) => GetJsaTaxonomyResult
-	/** search_wines: 観点独立の意味検索＋構造的絞り込み（読み取り専用・004）。 */
-	searchWines: (input: unknown) => Promise<SearchResult>
+/** `auth` が無ければ認証 OFF、`keepalive` が無ければ /cron/keepalive は 404。 */
+export interface ServerContext {
+	deps: McpServerDeps
+	auth?: AuthGate | null
+	keepalive?: KeepaliveGate | null
 }
 
-/**
- * record_wine の入力スキーマ（構造ゲート）。
- * 業務ルール（語彙照合・年範囲・URL 許可・name/color 必須）は `validateRecordInput` 一本に集約するため、
- * ここは寛容に（全フィールド optional/nullable）保ち、未知キー除去で正当な値が落ちないよう全フィールドを列挙する。
- * 必須・許容値の意図は description でクライアント（LLM）に伝える。
- */
+const text = z.string().nullish()
+const regionSchema = z.object({country: text, region: text, subregion: text, commune: text}).nullish()
+
+/** 業務ルールは validateRecordInput が検証するため、ここは緩くする。書き漏らしたキーは黙って落ちるので、全項目を並べる。 */
 const recordWineInputSchema = {
 	name: z.string().optional().describe("ワイン名（必須・非空）"),
 	color: z.string().optional().describe('"white" または "red"（style 指定時は省略可。その場合は style から導出する）'),
-	producer: z.string().nullish().describe("生産者（任意）"),
-	region: z
-		.object({
-			country: z.string().nullish(),
-			region: z.string().nullish(),
-			subregion: z.string().nullish(),
-			commune: z.string().nullish(),
-		})
-		.nullish()
-		.describe("産地（国/地方/小地区/村。階層・任意）"),
+	producer: text.describe("生産者（任意）"),
+	region: regionSchema.describe("産地（国/地方/小地区/村。階層・任意）"),
 	vintage: z.union([z.number(), z.string()]).nullish().describe('収穫年 / "NV" / null'),
-	importer: z.string().nullish().describe("輸入者（任意）"),
-	store: z.string().nullish().describe("購入店（任意）"),
+	importer: text.describe("輸入者（任意）"),
+	store: text.describe("購入店（任意）"),
 	appearanceTerms: z.array(z.string()).optional().describe("外観の表現（JSA 語彙内のみ）"),
 	aromaTerms: z.array(z.string()).optional().describe("香りの表現（JSA 語彙内のみ）"),
 	tasteTerms: z
 		.array(z.union([z.string(), z.object({subcategory: z.string(), term: z.string()})]))
 		.optional()
 		.describe("味わいの表現（JSA 語彙内のみ。文字列、またはサブカテゴリを特定する {subcategory, term} 形式）"),
-	imageUrl: z.string().nullish().describe("ラベル画像 URL（自ストレージの https のみ・任意）"),
-	style: z.string().nullish().describe("スタイル（任意）: red / white / rose / sparkling-white / sparkling-rose / sparkling-red / fortified / flavored"),
+	imageUrl: text.describe("ラベル画像 URL（自ストレージの https のみ・任意）"),
+	style: text.describe("スタイル（任意）: red / white / rose / sparkling-white / sparkling-rose / sparkling-red / fortified / flavored"),
 	grapeVarieties: z
-		.array(z.object({nameEn: z.string().nullish(), nameJa: z.string().nullish()}))
+		.array(z.object({nameEn: text, nameJa: text}))
 		.nullish()
 		.describe("品種（任意・最大 5 件。英名 nameEn / 日本語名 nameJa の少なくとも一方）"),
 	rating: z.number().nullish().describe("評価（任意。0〜5 の 0.5 刻み）"),
 	alcoholPercent: z.number().nullish().describe("アルコール度数 %（任意。0 超 100 以下）"),
-	drankAt: z.string().nullish().describe("飲んだ日（任意。YYYY-MM-DD）"),
-	purchasedAt: z.string().nullish().describe("買った日（任意。YYYY-MM-DD）"),
-	drankPlace: z.string().nullish().describe("飲んだ場所（任意）"),
-	impression: z.string().nullish().describe("飲んだ感想（任意）"),
-	memo: z.string().nullish().describe("メモ（任意）"),
-	nameAlt: z.string().nullish().describe("ワイン名の別表記（任意）"),
-	producerAlt: z.string().nullish().describe("生産者の別表記（任意）"),
+	drankAt: text.describe("飲んだ日（任意。YYYY-MM-DD）"),
+	purchasedAt: text.describe("買った日（任意。YYYY-MM-DD）"),
+	drankPlace: text.describe("飲んだ場所（任意）"),
+	impression: text.describe("飲んだ感想（任意）"),
+	memo: text.describe("メモ（任意）"),
+	nameAlt: text.describe("ワイン名の別表記（任意）"),
+	producerAlt: text.describe("生産者の別表記（任意）"),
 	tasteStages: z
 		.object({
-			volume: z.string().nullish(),
-			sweetness: z.string().nullish(),
-			fruitiness: z.string().nullish(),
-			astringency: z.string().nullish(),
-			acidity: z.string().nullish(),
+			volume: text,
+			sweetness: text,
+			fruitiness: text,
+			astringency: text,
+			acidity: text,
 		})
 		.nullish()
 		.describe(
@@ -121,30 +97,18 @@ const recordWineInputSchema = {
 	aromaDescriptors: z.array(z.string()).nullish().describe("香りの自由記述（任意・変換入力。英語の語リスト。記録には保持せず辞書で JSA 香り語彙へ変換して格納する。各要素内のカンマ区切りも分解する）"),
 }
 
-/** カテゴリ → 日本語ラベル（get_jsa_taxonomy のテキスト整形用）。 */
-const CATEGORY_LABELS: Record<ExpressionCategory, string> = {
-	appearance: "外観",
-	aroma: "香り",
-	taste: "味わい",
+const AXIS_LABELS = {appearance: "外観", aroma: "香り", taste: "味わい", overall: "全体"}
+
+const orDash = (value: string | number | null): string => (value === null || value === "" ? "—" : String(value))
+const withAlt = (name: string | null, alt: string | null): string => `${orDash(name)}${alt === null ? "" : `（別表記: ${alt}）`}`
+const formatRegion = (region: RegionPath): string => orDash(regionToParts(region).join(" > "))
+
+/** 結果を、人が読むテキストと structuredContent の両方で返す。 */
+function respond<T>(result: Result<T>, format: (value: T) => {lines: string[]; data: Record<string, unknown>}): CallToolResult {
+	const {lines, data} = result.ok ? format(result) : {lines: result.errors.map(e => `${e.field}: ${e.message}`), data: {errors: result.errors}}
+	return {...(!result.ok && {isError: true}), content: [{type: "text", text: lines.join("\n")}], structuredContent: data}
 }
 
-/**
- * 検証エラーを MCP の CallToolResult に整形する（3ツール共通）。
- * isError を立て、人間可読の text（field: message）と機械可読の structuredContent（{errors}）の
- * 両方で「どこがなぜ不正か」を返す。成功時の structuredContent と形が混ざらないよう errors のみを載せる。
- */
-function errorResult(errors: FieldError[]): CallToolResult {
-	return {
-		isError: true,
-		content: [{type: "text", text: errors.map(e => `${e.field}: ${e.message}`).join("\n")}],
-		structuredContent: {errors},
-	}
-}
-
-/**
- * MCP サーバーを生成し、ツールを登録する。
- * 現状は record_wine / preview_record / get_jsa_taxonomy（get_upload_url は後続フェーズ）。
- */
 export function createMcpServer(deps: McpServerDeps): McpServer {
 	const server = new McpServer({name: "wine-record", version: "0.1.0"})
 
@@ -161,73 +125,49 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 				"検証に失敗した場合は保存せず、フィールド別エラーを返す。",
 			inputSchema: recordWineInputSchema,
 		},
-		async (args): Promise<CallToolResult> => {
-			const result = await deps.recordWine(args)
-			if (result.ok) {
-				const payload = {wineId: result.wineId, recordedAt: result.recordedAt}
-				return {
-					content: [{type: "text", text: JSON.stringify(payload)}],
-					structuredContent: payload,
-				}
-			}
-			// 検証失敗: 保存せず、どのフィールドがなぜ不正かをフィールド別に返す。
-			return errorResult(result.errors)
-		},
+		async args =>
+			respond(await deps.recordWine(args), ({wineId, recordedAt}) => {
+				const data = {wineId, recordedAt}
+				return {lines: [JSON.stringify(data)], data}
+			}),
 	)
 
-	// preview_record: 保存前にユーザーへ「保存される内容」を提示する読み取り専用ツール（FR-003）。
 	server.registerTool(
 		"preview_record",
 		{
 			title: "記録内容をプレビュー（保存しない）",
-			description: "抽出した下書きを正規化・検証し、保存される内容をテキストで返す（読み取り専用・保存しない）。" + "record_wine の前にこれで内容を提示し、ユーザーの明示承認を得ること。" + "拡張項目・style から導出された color・変換後の JSA タグに加え、変換できなかった段階表現・香りの語は未変換一覧として提示する。",
+			description: "抽出した下書きを正規化・検証し、保存される内容をテキストで返す（読み取り専用・保存しない）。record_wine の前にこれで内容を提示し、ユーザーの明示承認を得ること。拡張項目・style から導出された color・変換後の JSA タグに加え、変換できなかった段階表現・香りの語は未変換一覧として提示する。",
 			inputSchema: recordWineInputSchema,
 		},
-		async (args): Promise<CallToolResult> => {
-			const result = deps.previewRecord(args)
-			if (!result.ok) {
-				return errorResult(result.errors)
-			}
-			const p = result.preview
-			const region = regionToParts(p.region).join(" > ") || "—"
-			const varieties = p.grapeVarieties.map(v => [v.nameEn, v.nameJa].filter(x => x !== null).join(" / ")).join(", ")
-			const lines = [
-				"以下の内容で保存します。誤りがあれば修正を指示してください。承認する場合のみ record_wine を呼びます。",
-				`名前: ${p.name}${p.nameAlt !== null ? `（別表記: ${p.nameAlt}）` : ""}`,
-				`色: ${p.color}`,
-				`スタイル: ${p.style === null ? "—" : WINE_STYLE_LABELS[p.style]}`,
-				`生産者: ${p.producer ?? "—"}${p.producerAlt !== null ? `（別表記: ${p.producerAlt}）` : ""}`,
-				`産地: ${region}`,
-				`ヴィンテージ: ${p.vintage ?? "—"}`,
-				`品種: ${varieties || "—"}`,
-				`評価: ${p.rating ?? "—"}`,
-				`アルコール度数: ${p.alcoholPercent === null ? "—" : `${String(p.alcoholPercent)}%`}`,
-				`輸入者: ${p.importer ?? "—"}`,
-				`購入店: ${p.store ?? "—"}`,
-				`買った日: ${p.purchasedAt ?? "—"}`,
-				`飲んだ日: ${p.drankAt ?? "—"}`,
-				`飲んだ場所: ${p.drankPlace ?? "—"}`,
-				`外観: ${p.appearanceTerms.join(", ") || "—"}`,
-				`香り: ${p.aromaTerms.join(", ") || "—"}`,
-				`味わい: ${p.tasteTerms.join(", ") || "—"}`,
-				`感想: ${p.impression ?? "—"}`,
-				`メモ: ${p.memo ?? "—"}`,
-				`画像: ${p.imageUrl ?? "—"}`,
-			]
-			if (result.unconverted.length > 0) {
-				lines.push("未変換（JSA 語彙へ変換できず保存されません）:")
-				for (const u of result.unconverted) {
-					const reason = u.reason === "superseded-by-explicit" ? "明示指定を優先" : "対応する JSA 語彙なし"
-					lines.push(`- ${u.field}: ${u.value}（${reason}）`)
-				}
-			}
-			return {content: [{type: "text", text: lines.join("\n")}], structuredContent: {preview: p, unconverted: result.unconverted}}
-		},
+		args =>
+			respond(deps.previewRecord(args), ({value: p, unconverted}) => ({
+				lines: [
+					"以下の内容で保存します。誤りがあれば修正を指示してください。承認する場合のみ record_wine を呼びます。",
+					`名前: ${withAlt(p.name, p.nameAlt)}`,
+					`色: ${p.color}`,
+					`スタイル: ${orDash(p.style && WINE_STYLE_LABELS[p.style])}`,
+					`生産者: ${withAlt(p.producer, p.producerAlt)}`,
+					`産地: ${formatRegion(p.region)}`,
+					`ヴィンテージ: ${orDash(p.vintage)}`,
+					`品種: ${orDash(p.grapeVarieties.map(v => [v.nameEn, v.nameJa].filter(x => x !== null).join(" / ")).join(", "))}`,
+					`評価: ${orDash(p.rating)}`,
+					`アルコール度数: ${orDash(p.alcoholPercent && `${p.alcoholPercent}%`)}`,
+					`輸入者: ${orDash(p.importer)}`,
+					`購入店: ${orDash(p.store)}`,
+					`買った日: ${orDash(p.purchasedAt)}`,
+					`飲んだ日: ${orDash(p.drankAt)}`,
+					`飲んだ場所: ${orDash(p.drankPlace)}`,
+					...EXPRESSION_CATEGORIES.map(c => `${AXIS_LABELS[c]}: ${orDash(p[`${c}Terms`].join(", "))}`),
+					`感想: ${orDash(p.impression)}`,
+					`メモ: ${orDash(p.memo)}`,
+					`画像: ${orDash(p.imageUrl)}`,
+					...(unconverted.length > 0 ? ["未変換（JSA 語彙へ変換できず保存されません）:"] : []),
+					...unconverted.map(u => `- ${u.field}: ${u.value}（${u.reason === "superseded-by-explicit" ? "明示指定を優先" : "対応する JSA 語彙なし"}）`),
+				],
+				data: {preview: p, unconverted},
+			})),
 	)
 
-	// get_jsa_taxonomy: 表現選択の語彙を color 別・カテゴリ別に返す（読み取り専用・US2）。
-	// リモート HTTP では確認ウィジェットが使えないため、モデルがこの語彙をテキストで提示し、
-	// ユーザーがチャットで選択する（research.md R5）。
 	server.registerTool(
 		"get_jsa_taxonomy",
 		{
@@ -242,24 +182,19 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 				category: z.string().optional().describe("appearance / aroma / taste（任意。未指定は全カテゴリ）"),
 			},
 		},
-		async (args): Promise<CallToolResult> => {
-			const result = deps.getJsaTaxonomy(args)
-			if (!result.ok) {
-				return errorResult(result.errors)
-			}
-			const v = result.value
-			const lines: string[] = [`JSA テイスティング用語（${v.color} / version ${v.version}）`]
-			for (const c of EXPRESSION_CATEGORIES) {
-				const groups = v[c]
-				if (groups === undefined) continue
-				lines.push(`\n【${CATEGORY_LABELS[c]}】`)
-				for (const g of groups) lines.push(`- ${g.name}（目安 ${g.selectCount} 個）: ${g.terms.join(" / ")}`)
-			}
-			return {content: [{type: "text", text: lines.join("\n")}], structuredContent: {...v}}
-		},
+		args =>
+			respond(deps.getJsaTaxonomy(args), ({value}) => ({
+				lines: [
+					`JSA テイスティング用語（${value.color} / version ${value.version}）`,
+					...EXPRESSION_CATEGORIES.flatMap(c => {
+						const groups = value[c]
+						return groups === undefined ? [] : [`\n【${AXIS_LABELS[c]}】`, ...groups.map(g => `- ${g.name}（目安 ${g.selectCount} 個）: ${g.terms.join(" / ")}`)]
+					}),
+				],
+				data: {...value},
+			})),
 	)
 
-	// search_wines: 観点独立の意味検索＋構造的絞り込み（読み取り専用・004）。
 	server.registerTool(
 		"search_wines",
 		{
@@ -275,7 +210,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 				aroma: z.string().optional().describe("香りの表現（自然文・任意）"),
 				taste: z.string().optional().describe("味わいの表現（自然文・任意）"),
 				overall: z.string().optional().describe("全体テキストへの意味検索フレーズ（自然文・任意・明示指定時のみ効く）"),
-				region: z.object({country: z.string().nullish(), region: z.string().nullish(), subregion: z.string().nullish(), commune: z.string().nullish()}).nullish().describe("産地の構造的絞り込み（階層・任意・exact 一致）"),
+				region: regionSchema.describe("産地の構造的絞り込み（階層・任意・exact 一致）"),
 				vintage: z.union([z.number(), z.string()]).nullish().describe('ヴィンテージの絞り込み（収穫年 / "NV" / null・任意）'),
 				color: z.string().optional().describe('色の絞り込み（"white" または "red"・任意）'),
 				grapeVariety: z.string().optional().describe("品種の絞り込み（英名・日本語名と exact 一致・英名は大文字小文字無視・任意）"),
@@ -286,67 +221,49 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 				limit: z.number().optional().describe("返却件数上限（≥1・既定 10）"),
 			},
 		},
-		async (args): Promise<CallToolResult> => {
-			const result = await deps.searchWines(args)
-			if (!result.ok) {
-				return errorResult(result.errors)
-			}
-			const items = result.items
-			if (items.length === 0) {
-				return {content: [{type: "text", text: "該当するワインは見つかりませんでした。"}], structuredContent: {items}}
-			}
-			const lines = items.map((it, i) => {
-				const region = regionToParts(it.region).join(" > ") || "—"
-				const head = `${String(i + 1)}. ${it.name ?? "—"}${it.producer !== null ? `（${it.producer}）` : ""} / ${region} / ${it.vintage ?? "—"} / ${it.color ?? "—"}`
-				if (it.score === undefined) return head
-				const breakdown = [
-					...EXPRESSION_CATEGORIES.map(c => {
-						const s = it.aspectScores?.[c]
-						return s === undefined ? null : `${CATEGORY_LABELS[c]} ${s.toFixed(3)}`
+		async args =>
+			respond(await deps.searchWines(args), ({items}) => ({
+				lines: [
+					items.length === 0 ? "該当するワインは見つかりませんでした。" : `${items.length} 件ヒット`,
+					...items.map((it, i) => {
+						const head = `${i + 1}. ${orDash(it.name)}${it.producer === null ? "" : `（${it.producer}）`} / ${formatRegion(it.region)} / ${orDash(it.vintage)} / ${orDash(it.color)}`
+						if (it.score === undefined) return head
+						const scores = {...it.aspectScores, overall: it.overallScore}
+						const breakdown = SEARCH_AXES.flatMap(axis => (scores[axis] === undefined ? [] : [`${AXIS_LABELS[axis]} ${scores[axis].toFixed(3)}`])).join("・")
+						return `${head} — スコア ${it.score.toFixed(3)}${breakdown === "" ? "" : `（${breakdown}）`}`
 					}),
-					it.overallScore === undefined ? null : `全体 ${it.overallScore.toFixed(3)}`,
-				]
-					.filter(x => x !== null)
-					.join("・")
-				return `${head} — スコア ${it.score.toFixed(3)}${breakdown !== "" ? `（${breakdown}）` : ""}`
-			})
-			return {content: [{type: "text", text: [`${String(items.length)} 件ヒット`, ...lines].join("\n")}], structuredContent: {items}}
-		},
+				],
+				data: {items},
+			})),
 	)
 
 	return server
 }
 
-/**
- * 依存・設定の遅延構築を実行し、失敗時は原因をサーバーログにのみ出して 500 を送る。
- * 構築失敗の原因（トークン等の秘匿情報を含みうる）はクライアントに返さず汎用エラーに丸める。
- * 戻り値は判別可能ユニオン: `{ok:false}` は「500 を送信済み」を表す（呼び出し側は早期離脱するだけ）。
- * `resolve` が正当に `null` を返す場合（認証 OFF）と区別するため、`T | null` の番兵は使わない。
- */
-function resolveOrFail<T>(resolve: () => T, res: express.Response, logMsg: string): {ok: true; value: T} | {ok: false} {
-	try {
-		return {ok: true, value: resolve()}
-	} catch (err) {
-		console.error(logMsg, err)
-		res.status(500).json({error: "server_misconfigured"})
-		return {ok: false}
-	}
+/** 長さや一致位置が応答時間に出ないよう、ダイジェスト同士を定数時間で比べる。 */
+function bearerMatches(header: string | undefined, secret: string): boolean {
+	const digest = (v: string): Buffer => createHash("sha256").update(v).digest()
+	return timingSafeEqual(digest(header ?? ""), digest(`Bearer ${secret}`))
 }
 
-/**
- * Express アプリを生成する。Helmet でセキュアヘッダを既定適用（憲章 Security）。
- * `resolveDeps` は /mcp 受信時に呼んで依存を解決する（直接注入なら定数を返すだけ、
- * サーバーレスでは初回に config/Upstash を遅延構築する）。/health は依存に一切触れない
- * liveness プローブとし、設定欠落でも 200 を返す（起動可否と設定可否を切り分けるため）。
- */
-function buildExpressApp(resolveDeps: () => McpServerDeps, resolveAuth: () => AuthGate | null, resolveKeepalive: () => KeepaliveGate | null): express.Express {
+/** `resolveContext` はリクエストごとに呼ぶ。設定が壊れていても /health は 200 を返す。 */
+export function createApp(resolveContext: () => ServerContext): Express {
 	const app = express()
-	const mcpRateLimit = rateLimit({
-		windowMs: 15 * 60 * 1000,
-		limit: 100,
-		standardHeaders: true,
-		legacyHeaders: false,
-	})
+	const withContext =
+		(handle: (context: ServerContext, req: Request, res: Response) => unknown): RequestHandler =>
+		async (req, res) => {
+			let context: ServerContext
+			try {
+				context = resolveContext()
+			} catch (err) {
+				// 原因には秘匿情報がありうるため、サーバーログにだけ出す
+				console.error("サーバー設定の構築に失敗しました:", err)
+				res.status(500).json({error: "server_misconfigured"})
+				return
+			}
+			await handle(context, req, res)
+		}
+
 	app.use(helmet())
 	app.use(express.json())
 
@@ -354,181 +271,73 @@ function buildExpressApp(resolveDeps: () => McpServerDeps, resolveAuth: () => Au
 		res.json({status: "ok"})
 	})
 
-	// Upstash 休止防止（Vercel Cron 専用）。OAuth ゲートとは独立し、CRON_SECRET の Bearer のみで認可する。
-	// 未設定なら 404（fail-closed）。ping 失敗の原因（秘匿情報を含みうる）はサーバーログにのみ出す。
-	app.get("/cron/keepalive", async (req, res) => {
-		const gate = resolveOrFail(resolveKeepalive, res, "keepalive 設定の構築に失敗しました:")
-		if (!gate.ok) return
-		if (gate.value === null) {
-			res.status(404).json({error: "not_found"})
-			return
-		}
-		if (!bearerMatches(req.headers.authorization, gate.value.secret)) {
-			res.status(401).json({error: "unauthorized"})
-			return
-		}
-		try {
-			await gate.value.ping()
-			res.json({status: "ok"})
-		} catch (err) {
-			console.error("keepalive の ping に失敗しました:", err)
-			res.status(500).json({error: "keepalive_failed"})
-		}
-	})
-
-	// RFC 9728 Protected Resource Metadata（認証外・公開）。認証 OFF なら 404。
-	// claude.ai は WWW-Authenticate に加え、パス付き fallback も probe するため両方を配信する。
-	const serveMetadata = (_req: express.Request, res: express.Response): void => {
-		const gate = resolveOrFail(resolveAuth, res, "認証設定の構築に失敗しました:")
-		if (!gate.ok) return
-		if (gate.value === null) {
-			res.status(404).json({error: "not_found"})
-			return
-		}
-		res.json(buildProtectedResourceMetadata(gate.value))
-	}
-	app.get("/.well-known/oauth-protected-resource", serveMetadata)
-	app.get("/.well-known/oauth-protected-resource/mcp", serveMetadata)
-
-	// Streamable HTTP（ステートレス: リクエストごとに transport / server を生成。依存は共有）
-	app.post("/mcp", mcpRateLimit, async (req, res) => {
-		const gate = resolveOrFail(resolveAuth, res, "認証設定の構築に失敗しました:")
-		if (!gate.ok) return
-		// 認証ゲート: ON なら Bearer トークンを検証。未認証/無効は依存を構築せず 401 で弾く。
-		if (gate.value !== null) {
-			const verdict = await gate.value.verifier.verify(req)
-			if (!verdict.ok) {
-				res
-					.status(401)
-					.set("WWW-Authenticate", buildWwwAuthenticate(resourceMetadataUrl(gate.value.audience)))
-					.json({error: "unauthorized"})
-				return
+	app.get(
+		"/cron/keepalive",
+		withContext(async ({keepalive}, req, res) => {
+			if (!keepalive) return res.status(404).json({error: "not_found"})
+			if (!bearerMatches(req.headers.authorization, keepalive.secret)) return res.status(401).json({error: "unauthorized"})
+			try {
+				await keepalive.ping()
+				return res.json({status: "ok"})
+			} catch (err) {
+				console.error("keepalive の ping に失敗しました:", err)
+				return res.status(500).json({error: "keepalive_failed"})
 			}
-		}
-		// 設定欠落・タクソノミー未同梱など依存構築の失敗は、原因をサーバーログにのみ出し（秘匿情報を
-		// 漏らさないため）、クライアントには汎用 500 を返す（resolveOrFail が送出済み）。
-		const resolved = resolveOrFail(resolveDeps, res, "MCP 依存の構築に失敗しました:")
-		if (!resolved.ok) return
-		const deps = resolved.value
-		const server = createMcpServer(deps)
-		const transport = new StreamableHTTPServerTransport({sessionIdGenerator: undefined})
-		res.on("close", () => {
-			void transport.close()
-			void server.close()
-		})
-		await server.connect(transport)
-		// MCP SDK と express-oauth2-jwt-bearer がともに Express.Request.auth を異なる型で
-		// 拡張するため、ここで req の型衝突が起きる。MCP 側の req.auth は本サーバーでは未使用なので、
-		// handleRequest が期待する型へ型のみキャストする（実行時の req はそのまま）。
-		await transport.handleRequest(req as unknown as Parameters<typeof transport.handleRequest>[0], res, req.body)
-	})
+		}),
+	)
+
+	// claude.ai はパス付きの URL も見に来る
+	app.get(
+		["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"],
+		withContext(({auth}, _req, res) => (auth ? res.json(buildProtectedResourceMetadata(auth)) : res.status(404).json({error: "not_found"}))),
+	)
+
+	app.post(
+		"/mcp",
+		rateLimit({windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: true, legacyHeaders: false}),
+		withContext(async ({deps, auth}, req, res) => {
+			if (auth && !(await auth.verify(req))) return res.status(401).set("WWW-Authenticate", buildWwwAuthenticate(auth.audience)).json({error: "unauthorized"})
+			const server = createMcpServer(deps)
+			const transport = new StreamableHTTPServerTransport({sessionIdGenerator: undefined})
+			res.on("close", () => {
+				void transport.close()
+				void server.close()
+			})
+			await server.connect(transport)
+			// express-oauth2-jwt-bearer と MCP SDK が req.auth を別の型で拡張しているため、型だけ合わせる
+			return transport.handleRequest(req as unknown as Parameters<typeof transport.handleRequest>[0], res, req.body)
+		}),
+	)
 
 	return app
 }
 
-/**
- * Express アプリを生成する（依存を直接注入。テスト・ローカル起動用）。
- * `auth` を渡すと認証ゲートが有効になる（省略時は認証 OFF＝従来どおり通過）。
- */
-export function createApp(deps: McpServerDeps, auth?: AuthGate, keepalive?: KeepaliveGate): express.Express {
-	return buildExpressApp(
-		() => deps,
-		() => auth ?? null,
-		() => keepalive ?? null,
-	)
-}
-
-/**
- * `Authorization` が `Bearer <secret>` と一致するかを定数時間で比較する（タイミング攻撃対策）。
- * 固定長の SHA-256 ダイジェスト同士を比べ、秘密の長さで比較経路が分岐しないようにする。
- */
-function bearerMatches(header: string | undefined, secret: string): boolean {
-	const digest = (v: string): Buffer => createHash("sha256").update(v).digest()
-	return timingSafeEqual(digest(header ?? ""), digest(`Bearer ${secret}`))
-}
-
-/**
- * サーバーレス用 Express アプリ。依存（config/Upstash/タクソノミー/認証）は初回リクエスト時に
- * 遅延構築・memo 化する。import 時に loadConfig を呼ばないため、env 無しのテスト環境でも安全。
- */
-function createServerlessApp(): express.Express {
-	let cached: ServerContext | undefined
-	const resolve = (): ServerContext => (cached ??= buildContext(loadConfig()))
-	return buildExpressApp(
-		() => resolve().deps,
-		() => resolve().auth,
-		() => resolve().keepalive,
-	)
-}
-
-/** 実依存（Upstash / タクソノミー）を構築して返す。store と taxonomy は一度だけ生成し共有する。 */
-function buildDeps(config: Config, store: VectorStore): McpServerDeps {
-	const taxonomy = parseTaxonomy(rawTaxonomy)
-	const recordWine = createRecordWine({
-		taxonomy,
-		store,
-		allowedImageBaseUrl: config.r2.publicBaseUrl,
-		generateId: () => randomUUID(),
-		now: () => Temporal.Now.instant().toString({smallestUnit: "millisecond"}),
-	})
-	const previewRecord = createPreviewRecord({
-		taxonomy,
-		allowedImageBaseUrl: config.r2.publicBaseUrl,
-	})
-	const getJsaTaxonomy = createGetJsaTaxonomy({taxonomy})
-	const searchWines = createSearchWines({store})
-	return {recordWine, previewRecord, getJsaTaxonomy, searchWines}
-}
-
-interface ServerContext {
-	deps: McpServerDeps
-	auth: AuthGate | null
-	keepalive: KeepaliveGate | null
-}
-
-/**
- * config から MCP 依存・認証ゲート・keepalive を構築する（認証は config.auth、keepalive は
- * config.cronSecret があるときのみ）。store は MCP 依存と keepalive で共有する。
- */
 function buildContext(config: Config): ServerContext {
 	const store = createVectorStore(config)
-	const deps = buildDeps(config, store)
-	const auth: AuthGate | null = config.auth ? {verifier: createOAuthVerifier(config.auth), issuerBaseUrl: config.auth.issuerBaseUrl, audience: config.auth.audience} : null
-	return {deps, auth, keepalive: buildKeepalive(config, store)}
-}
-
-/** CRON_SECRET があるときだけ keepalive を構築する（無ければ null = /cron/keepalive は 404）。 */
-function buildKeepalive(config: Config, store: VectorStore): KeepaliveGate | null {
-	if (!config.cronSecret) return null
-	// 存在しない id の fetch は空を返すだけの読み取り。Upstash の REQUESTS に 1 件計上され活動扱いになる想定
-	// （本番の cron 実行後に REQUESTS の増加で確認する。増えなければ range/query に切り替える）。
+	const common = {taxonomy: JSA_TAXONOMY, allowedImageBaseUrl: config.imageBaseUrl}
 	return {
-		secret: config.cronSecret,
-		ping: async () => {
-			await store.fetch("overall", ["keepalive"])
+		deps: {
+			recordWine: createRecordWine({...common, store, generateId: randomUUID, now: () => Temporal.Now.instant().toString({smallestUnit: "millisecond"})}),
+			previewRecord: input => validateRecordInput(input, common.taxonomy, common.allowedImageBaseUrl),
+			getJsaTaxonomy: input => getJsaTaxonomy(input, JSA_TAXONOMY),
+			searchWines: createSearchWines({store}),
 		},
+		auth: config.auth && {verify: createOAuthVerifier(config.auth), ...config.auth},
+		// Upstash の Free プランは無操作が続くと休止し、デプロイも失敗する。存在しない id の読み取りで活動扱いにする
+		keepalive: config.cronSecret === null ? null : {secret: config.cronSecret, ping: () => store.fetch("overall", ["keepalive"])},
 	}
 }
 
-/**
- * Vercel のサーバーレスエントリポイント。Vercel のバックエンド検出が src/server.ts を
- * ルートエントリに選ぶため、ここで Express アプリを default export する
- * （https://vercel.com/docs/frameworks/backend/express）。全パスがこの関数に入り、
- * Express が /mcp・/health を内部ルーティングする。ローカル起動は下の start()。
- */
-export default createServerlessApp()
+let context: ServerContext | undefined
 
-/** サーバーを起動する。認証ゲート・keepalive とも config から構築する（サーバーレスと同一）。 */
-export function start(): void {
+/** Vercel のエントリポイント。import 時に環境変数が無くてもよいよう、設定は初回のリクエストで読む。 */
+const app: Express = createApp(() => (context ??= buildContext(loadConfig())))
+export default app
+
+if (import.meta.main) {
 	const config = loadConfig()
-	const {deps, auth, keepalive} = buildContext(config)
-	const app = createApp(deps, auth ?? undefined, keepalive ?? undefined)
+	context = buildContext(config)
 	app.listen(config.port, () => {
 		console.log(`wine-record MCP server listening on :${config.port}`)
 	})
-}
-
-// 直接実行された場合のみ起動（`vpx --watch src/server.ts` / `node dist/server.js`）
-if (import.meta.main) {
-	start()
 }
