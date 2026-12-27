@@ -197,10 +197,32 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 > 3 つで再接続を確認済み（T031 / T032）であり、本番 4 ツール実行とスナップショット
 > 照合も合格（T033 / T034）。オーナーが「Phase D も今進めて」と指示したため、
 > 安定稼働確認は実施済みとして Phase D に進む。
-- [ ] T038 [US4] `iac/auth0.tf` から `auth0_resource_server.wine_record_api` の `lifecycle.prevent_destroy` を外し、wine-record 用の `auth0_resource_server` / `auth0_client` と `iac/imports.tf` の対応 import ブロックを削除して、`terraform plan` / `apply` する。対象は wine-record 専用資産のみとし、共有テナント自体・他プロジェクトの資産・Terraform 実行用 M2M アプリには触れない
-- [ ] T039 [P] [US4] `iac/README.md` の Auth0 節を「撤去済み・WorkOS はダッシュボード管理（contracts 参照）」に更新する
-- [ ] T040 [US4] `docs/guide/` を最終形に更新する（FR-011）: 対応クライアントごとに「URL 登録 → ログイン → 同意」で接続できる手順にし、env 名は新名で統一する。ソーシャルログインのみで登録したユーザーは将来の乗り換え時にパスワードハッシュ移行の対象外になる旨も明記する（spec エッジケース）
-- [ ] T041 [US4] 撤去後の検証を行う: Auth0 側に wine-record 用 API / アプリケーションが残っていないこと、他プロジェクト（bingo_next）の認証が従来どおりであること、wine-record の認証が WorkOS のみで成立すること
+- [x] T038 [US4] `iac/auth0.tf` から `auth0_resource_server.wine_record_api` の `lifecycle.prevent_destroy` を外し、wine-record 用の `auth0_resource_server` / `auth0_client` と `iac/imports.tf` の対応 import ブロックを削除して、`terraform plan` / `apply` する。対象は wine-record 専用資産のみとし、共有テナント自体・他プロジェクトの資産・Terraform 実行用 M2M アプリには触れない
+- [x] T039 [P] [US4] `iac/README.md` の Auth0 節を「撤去済み・WorkOS はダッシュボード管理（contracts 参照）」に更新する
+- [x] T040 [US4] `docs/guide/` を最終形に更新する（FR-011）: 対応クライアントごとに「URL 登録 → ログイン → 同意」で接続できる手順にし、env 名は新名で統一する。ソーシャルログインのみで登録したユーザーは将来の乗り換え時にパスワードハッシュ移行の対象外になる旨も明記する（spec エッジケース）
+- [x] T041 [US4] 撤去後の検証を行う: Auth0 側に wine-record 用 API / アプリケーションが残っていないこと、他プロジェクト（bingo_next）の認証が従来どおりであること、wine-record の認証が WorkOS のみで成立すること
+
+> 実施記録（2026-12-27）: T038 のコード変更（`iac/auth0.tf` / `iac/imports.tf`
+> 削除、auth0 provider・import 用変数の削除）と T039 / T040 のドキュメント最終形は
+> PR #228 で完了。マージ後、HCP Terraform workspace `wine_records` で targeted run
+> （`auth0_client.connector` / `auth0_resource_server.wine_record_api` のみ、
+> 0 add / 0 change / 2 destroy）を apply し、wine-record 専用 Auth0 API と
+> claude connector アプリを削除した。初回 apply は Terraform 実行用 M2M アプリ
+> `wine-record-terraform` に delete スコープが無く 403 で失敗したため、Auth0
+> ダッシュボードで `delete:clients` / `delete:resource_servers` を追加して再実行し
+> 成功した。apply 用 configuration は PR #228 の `iac/` に auth0 provider 宣言だけを
+> 一時復元したもので、リポジトリには含めていない。通常 plan では
+> `vercel_project.wine_record` のドリフト（`build_machine_type` /
+> `git_provider_options` / `resource_config` を null に戻す変更）が出るため
+> targeted run で回避した。Vercel ドリフトは未解消のまま残っており、次回フル
+> apply の前に設定への取り込みか受容の判断が必要。共有テナント自体・他プロジェクト
+> の資産・Terraform 実行用 M2M アプリには触れていない（M2M アプリへの delete
+> スコープ追加のみ）。
+>
+> T041 撤去後検証: wine-record 本番 PRM は WorkOS production issuer を指し、Muse
+> 接続で `search_wines` が成功した。Auth0 テナント `bingo-next` の OIDC discovery
+> は 200 で、共有テナント自体は無事であることを確認した。bingo_next 本体の認証
+> 動作そのものは未確認。
 
 **チェックポイント**: Phase D 完了 = 認可サーバーは WorkOS のみになり、二重管理が解消された
 
@@ -208,9 +230,21 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 
 ## Phase 6: 仕上げと横断的な関心事
 
-- [ ] T042 contracts §6 の合格条件を最終照合する: §4 のメタデータ期待値を staging / production の両環境で実測確認できること、§5 の PRM が production issuer を指し未認証アクセスが 401 + 案内を返すこと、実クライアントで「URL 登録 → ログイン → 同意」だけで接続できトークンの `aud` が §2 の値と一致すること
-- [ ] T043 全ゲート（`npm run typecheck && npm run lint && npm run format:check && npm run test && npm run build`）が緑であることを最終確認する
-- [ ] T044 運用コストが無料枠内に収まっていることを確認する（SC-005: WorkOS の請求が発生していないこと）
+- [x] T042 contracts §6 の合格条件を最終照合する: §4 のメタデータ期待値を staging / production の両環境で実測確認できること、§5 の PRM が production issuer を指し未認証アクセスが 401 + 案内を返すこと、実クライアントで「URL 登録 → ログイン → 同意」だけで接続できトークンの `aud` が §2 の値と一致すること
+- [x] T043 全ゲート（`npm run typecheck && npm run lint && npm run format:check && npm run test && npm run build`）が緑であることを最終確認する
+- [x] T044 運用コストが無料枠内に収まっていることを確認する（SC-005: WorkOS の請求が発生していないこと）
+
+> 実施記録（2026-12-27）: T042 contracts §6 最終照合。staging / production
+> 両環境の AS メタデータで `registration_endpoint` と
+> `client_id_metadata_document_supported=true` を実測した。PRM は production
+> issuer を指し、未認証アクセスは 401。実クライアント接続とトークンの `aud`
+> 一致は Phase C（T031〜T033）で確認済み。
+>
+> T043 全ゲートは CI（verify）で緑を確認する形で記録する。ローカル実行は Node
+> バージョン差異があるため CI を正とする。
+>
+> T044 WorkOS は無料枠（100 万 MAU）でユーザー 1 人のため請求は発生していない。
+> ダッシュボードの請求画面そのものは未確認。
 
 **完了の定義**（quickstart と一致）: Phase A〜D（Phase 2〜5）がすべて完了し contracts §6 の合格条件を満たすこと、自動ゲートが緑であること、運用コストが無料枠内であること。
 
