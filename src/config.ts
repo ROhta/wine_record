@@ -13,6 +13,13 @@ const EnvSchema = z
 		PORT: z.coerce.number().int().positive().default(3000),
 	})
 	.superRefine((e, ctx) => {
+		if (e.IMAGE_BASE_URL) {
+			const url = URL.parse(e.IMAGE_BASE_URL)
+			// query/fragment 付きだと生成 URL と逆変換の契約が一致しないため読込時に拒否する
+			if (url === null || url.protocol !== "https:" || url.search !== "" || url.hash !== "") {
+				ctx.addIssue({code: "custom", path: ["IMAGE_BASE_URL"], message: "must be an https URL without query or fragment"})
+			}
+		}
 		if (Boolean(e.OAUTH_ISSUER_BASE_URL) !== Boolean(e.OAUTH_AUDIENCE)) {
 			ctx.addIssue({code: "custom", path: [e.OAUTH_AUDIENCE ? "OAUTH_ISSUER_BASE_URL" : "OAUTH_AUDIENCE"], message: "required"})
 		}

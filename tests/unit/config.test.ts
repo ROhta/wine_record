@@ -32,6 +32,15 @@ describe("loadConfig", () => {
 		expect(loadConfig({...env, IMAGE_BASE_URL: "https://img.example.com/images", OAUTH_ISSUER_BASE_URL: issuer, OAUTH_AUDIENCE: audience}).imageBaseUrl).toBe("https://img.example.com/images")
 	})
 
+	it.each([
+		["query 付き", "https://img.example.com/images?x=1"],
+		["fragment 付き", "https://img.example.com/images#x"],
+		["https でない", "http://img.example.com/images"],
+		["URL でない", "not-a-url"],
+	])("IMAGE_BASE_URL が%s場合は読込時に拒否する", (_label, value) => {
+		expect(errorOf({IMAGE_BASE_URL: value})).toBe("環境変数が不正または欠落しています: IMAGE_BASE_URL")
+	})
+
 	it("R2_PUBLIC_BASE_URL は読まない", () => {
 		expect(loadConfig({...env, R2_PUBLIC_BASE_URL: "https://img.example.com"}).imageBaseUrl).toBe("")
 	})

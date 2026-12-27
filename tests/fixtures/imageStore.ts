@@ -35,7 +35,7 @@ export function makeFakeImageStore(initial: Record<string, FakeImage> = {}): Fak
 				if (fake.failPut) return Promise.reject(new Error("blob put failed"))
 				if (fake.images.has(pathname)) return Promise.reject(new Error("blob already exists"))
 				fake.puts.push(pathname)
-				fake.images.set(pathname, {bytes, contentType})
+				fake.images.set(pathname, {bytes: Buffer.from(bytes), contentType})
 				return Promise.resolve()
 			},
 			get: pathname => {
