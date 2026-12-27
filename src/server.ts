@@ -1,4 +1,5 @@
 import {createHash, randomUUID, timingSafeEqual} from "node:crypto"
+import type {AddressInfo} from "node:net"
 import express, {type Express, type Request, type RequestHandler, type Response} from "express"
 import {rateLimit} from "express-rate-limit"
 import helmet from "helmet"
@@ -337,7 +338,9 @@ export default app
 if (import.meta.main) {
 	const config = loadConfig()
 	context = buildContext(config)
-	app.listen(config.port, () => {
-		console.log(`wine-record MCP server listening on :${config.port}`)
+	const server = app.listen(config.port, err => {
+		if (err) throw err
+		// config は process.env 由来なので、ログには出さず実際の待ち受けポートを使う
+		console.log(`wine-record MCP server listening on :${(server.address() as AddressInfo).port}`)
 	})
 }
