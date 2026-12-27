@@ -101,17 +101,17 @@ preview → 保存が従来どおり成功すること（US1 シナリオ 1・3�
 
 ### テスト（★先行）
 
-- [ ] T015 [P] [US2] `tests/unit/searchQuery.test.ts` に新規構造条件のケースを追加する: `grapeVariety` / `style` / `minRating` / `drankPlace` / `overall` / `weights.overall` の検証（enum 外スタイル・0〜5 外の minRating・0 以下の重みは項目エラー）、新規構造条件単独で検索が成立すること（「最低ひとつ」の判定に含める）、既存条件との組み合わせ ★先行・失敗を確認
-- [ ] T016 [P] [US2] `tests/unit/combineScores.test.ts` に overall 軸のケースを追加する: 観点別スコアと overall スコアの重み付き合成（`weights.overall`、既定 1）、候補の和集合、内訳スコアの返却 ★先行・失敗を確認
-- [ ] T017 [US2] [US4] `tests/integration/searchWines.test.ts` に拡張ケースを追加する（quickstart 5）: 品種（英名の大文字小文字無視・日本語名）・スタイル・評価下限・飲んだ場所の絞り込みと既存条件との AND、拡張項目なし記録が絞り込みなしでは返り絞り込みありでは除外されること（評価なし記録が minRating で除外されること含む）、検索結果アイテムへの拡張項目全件（purchasedAt / impression / memo 含む）の復元と欠落時の null / 空配列、overall 意味検索（感想・メモにのみ現れる内容で当該記録が候補・順位に反映されること、`overall` 未指定では overall がクエリされず従来結果と一致すること、観点 + overall の重み合成と内訳スコア、overall 単独指定で検索が成立すること、overall 検索時も構造条件が exact に効くこと） ★先行・失敗を確認
+- [x] T015 [P] [US2] `tests/unit/searchQuery.test.ts` に新規構造条件のケースを追加する: `grapeVariety` / `style` / `minRating` / `drankPlace` / `overall` / `weights.overall` の検証（enum 外スタイル・0〜5 外の minRating・0 以下の重みは項目エラー）、新規構造条件単独で検索が成立すること（「最低ひとつ」の判定に含める）、既存条件との組み合わせ ★先行・失敗を確認
+- [x] T016 [P] [US2] `tests/unit/combineScores.test.ts` に overall 軸のケースを追加する: 観点別スコアと overall スコアの重み付き合成（`weights.overall`、既定 1）、候補の和集合、内訳スコアの返却 ★先行・失敗を確認
+- [x] T017 [US2] [US4] `tests/integration/searchWines.test.ts` に拡張ケースを追加する（quickstart 5）: 品種（英名の大文字小文字無視・日本語名）・スタイル・評価下限・飲んだ場所の絞り込みと既存条件との AND、拡張項目なし記録が絞り込みなしでは返り絞り込みありでは除外されること（評価なし記録が minRating で除外されること含む）、検索結果アイテムへの拡張項目全件（purchasedAt / impression / memo 含む）の復元と欠落時の null / 空配列、overall 意味検索（感想・メモにのみ現れる内容で当該記録が候補・順位に反映されること、`overall` 未指定では overall がクエリされず従来結果と一致すること、観点 + overall の重み合成と内訳スコア、overall 単独指定で検索が成立すること、overall 検索時も構造条件が exact に効くこと） ★先行・失敗を確認
 
 ### 実装
 
-- [ ] T018 [US2] `src/search/searchQuery.ts` を拡張する: `grapeVariety` / `style` / `minRating` / `drankPlace` / `overall` / `weights.overall` の検証と、`hasStructuralFilter` 等の成立判定への組み込み。既存パラメータの検証セマンティクスは変えない
-- [ ] T019 [P] [US2] `src/search/combineScores.ts` を overall 軸を含むスコア合成へ一般化する（観点別のみの場合の結果は従来と同一であること）
-- [ ] T020 [US2] [US4] `src/search/searchWines.ts` を拡張する: 構造判定への新規条件追加（exact 一致。ベクトル距離で代替しない原則 IV）、`overall` 指定時のみ overall namespace をクエリする経路（候補は観点別ヒットとの和集合、構造 exact フィルタは全候補に適用）、結果アイテムへの拡張項目全件の復元（欠落・型不一致は null / 空配列として防御的に読む FR-010）、overall 軸指定時の内訳スコア返却
-- [ ] T021 [US2] `src/server.ts` の search 入力スキーマに `grapeVariety` / `style` / `minRating` / `drankPlace` / `overall` / `weights.overall` を追加し、説明文を更新する（overall は明示指定時のみの全体テキスト意味検索であること、構造条件は exact であることを含む）
-- [ ] T022 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する
+- [x] T018 [US2] `src/search/searchQuery.ts` を拡張する: `grapeVariety` / `style` / `minRating` / `drankPlace` / `overall` / `weights.overall` の検証と、`hasStructuralFilter` 等の成立判定への組み込み。既存パラメータの検証セマンティクスは変えない
+- [x] T019 [P] [US2] `src/search/combineScores.ts` を overall 軸を含むスコア合成へ一般化する（観点別のみの場合の結果は従来と同一であること）
+- [x] T020 [US2] [US4] `src/search/searchWines.ts` を拡張する: 構造判定への新規条件追加（exact 一致。ベクトル距離で代替しない原則 IV）、`overall` 指定時のみ overall namespace をクエリする経路（候補は観点別ヒットとの和集合、構造 exact フィルタは全候補に適用）、結果アイテムへの拡張項目全件の復元（欠落・型不一致は null / 空配列として防御的に読む FR-010）、overall 軸指定時の内訳スコア返却
+- [x] T021 [US2] `src/server.ts` の search 入力スキーマに `grapeVariety` / `style` / `minRating` / `drankPlace` / `overall` / `weights.overall` を追加し、説明文を更新する（overall は明示指定時のみの全体テキスト意味検索であること、構造条件は exact であることを含む）
+- [x] T022 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する
 
 **チェックポイント**: Phase 3 完了 = 拡張項目で絞り込み・意味検索でき、保存した拡張項目が全て検索で取得できる
 
@@ -127,8 +127,8 @@ preview → 保存が従来どおり成功すること（US1 シナリオ 1・3�
 
 **依存**: Phase 2 完了後に開始する（Phase 3 とは並行可）。
 
-- [ ] T023 [US3] `tests/unit/vinicaMapping.test.ts` を新規作成する: data-model.md の写像表に基づき、実データの値域（スタイル 9 値のうち「不明」以外 8 値 → style + color 導出、評価 0〜4.5 の 10 値、段階ラベル全値 + 「不明」、香り 75 語、品種の英名/日本語名ペア、度数・日付の形式）がすべて受理されること、プレースホルダ（「不明」「年」「%」等）が未入力へ写像され値として残らないこと、全カラム入力ありの代表行が写像表どおりに変換・保存形へ落ちることを検証する。失敗した場合は写像表と実装のどちらが正かを確認して直す（写像表を直す場合は data-model.md を更新し、理由をコミットに残す）
-- [ ] T024 [US3] 写像表の完備を最終確認する: posts 35 カラム全てに写像先があり、意図的に落とすカラムが無いこと（data-model.md）。スタイル「不明」13 件の扱いと投稿日時 → `recordedAt` が #123 の判断・実装として境界に残っていること（本仕様のスキーマは color 必須を維持し、ツール契約に `recordedAt` 入力を開いていないこと）を確認し、結果を PR 本文に記録する
+- [x] T023 [US3] `tests/unit/vinicaMapping.test.ts` を新規作成する: data-model.md の写像表に基づき、実データの値域（スタイル 9 値のうち「不明」以外 8 値 → style + color 導出、評価 0〜4.5 の 10 値、段階ラベル全値 + 「不明」、香り 75 語、品種の英名/日本語名ペア、度数・日付の形式）がすべて受理されること、プレースホルダ（「不明」「年」「%」等）が未入力へ写像され値として残らないこと、全カラム入力ありの代表行が写像表どおりに変換・保存形へ落ちることを検証する。失敗した場合は写像表と実装のどちらが正かを確認して直す（写像表を直す場合は data-model.md を更新し、理由をコミットに残す）
+- [x] T024 [US3] 写像表の完備を最終確認する: posts 35 カラム全てに写像先があり、意図的に落とすカラムが無いこと（data-model.md）。スタイル「不明」13 件の扱いと投稿日時 → `recordedAt` が #123 の判断・実装として境界に残っていること（本仕様のスキーマは color 必須を維持し、ツール契約に `recordedAt` 入力を開いていないこと）を確認し、結果を PR 本文に記録する
 
 **チェックポイント**: Phase 4 完了 = #123 が追加のスキーマ変更なしに実施できる器であることが検証済み（SC-005）
 
