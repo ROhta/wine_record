@@ -2,7 +2,7 @@ import {writeFile} from "node:fs/promises"
 import type {UnconvertedConversion} from "../domain/wineRecord.js"
 import type {ExcludedRow, ImportPlan, ImportRowError, InferredColorRow, UnconvertedSummary} from "./importPlan.js"
 
-/** レポートを出す実行モード（data-model.md）。probe / rollback の実行系は Phase 3。 */
+/** レポートを出す実行モード（data-model.md）。 */
 export type ImportMode = "apply" | "probe" | "rollback"
 
 /**
@@ -10,6 +10,9 @@ export type ImportMode = "apply" | "probe" | "rollback"
  * 成功した apply では saved + skipped = targets、input = targets + excluded + errors。
  * repaired は skipped の内数（overall は既存で観点だけ補完した記録数）。
  * 途中失敗時は saved + skipped < targets になりうる（未到達分）。
+ * probe では計画全体の内訳のうち saved / skipped が probe 対象 1 件の結果になる。
+ * rollback では input = 元レポートの savedIds 件数、targets = 削除対象
+ * （vinica- 接頭辞）件数、skipped = 接頭辞が無く対象から外した件数、saved = 0。
  */
 export interface ImportReportCounts {
 	input: number
@@ -41,9 +44,15 @@ export interface ImportReport {
 	/** 入力 CSV の sha256（rollback 時は元レポートから引き継ぐ）。 */
 	inputSha256: string
 	counts: ImportReportCounts
-	/** 今回新規保存した wineId 一覧（取り消しの対象）。overall の保存に成功した分。 */
+	/**
+	 * 今回新規保存した wineId 一覧（取り消しの対象）。overall の保存に成功した分。
+	 * rollback では削除対象（vinica- 接頭辞）の ID 一覧になる。
+	 */
 	savedIds: string[]
-	/** 既存のためスキップした wineId 一覧（repairedIds を含む）。 */
+	/**
+	 * 既存のためスキップした wineId 一覧（repairedIds を含む）。
+	 * rollback では接頭辞が無く対象から外した ID 一覧になる。
+	 */
 	skippedIds: string[]
 	/** 観点の欠けを補完した wineId 一覧（skippedIds の内数）。 */
 	repairedIds: string[]
