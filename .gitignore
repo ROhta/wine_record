@@ -144,6 +144,9 @@ vite.config.ts.timestamp-*
 
 # wine_record
 
+# 履歴インポートのレポート（ワイン名等の個人データを含むためコミットしない。spec 007）
+import-report-*.json
+
 .agents/
 
 # semgrep guardian フックの生成物・キャッシュ
