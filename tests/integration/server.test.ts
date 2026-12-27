@@ -1,23 +1,28 @@
-import {describe, it, expect} from "vite-plus/test"
-import type {AddressInfo} from "node:net"
-import {createApp, type McpServerDeps} from "../../src/server.js"
+import {describe, it, expect, vi} from "vite-plus/test"
+import {createApp} from "../../src/server.js"
+import {makeServerDeps} from "../fixtures/deps.js"
+import {startApp} from "../fixtures/http.js"
 
-const noopDeps: McpServerDeps = {
-	recordWine: () => Promise.resolve({ok: true, wineId: "x", recordedAt: "x"}),
-	previewRecord: () => ({ok: false, errors: []}),
-	getJsaTaxonomy: () => ({ok: true, value: {color: "white", version: "t"}}),
-	searchWines: () => Promise.resolve({ok: true, items: []}),
-}
-
-describe("MCP サーバー骨組み", () => {
-	it('GET /health は 200 と {status:"ok"} を返す', async () => {
-		const app = createApp(noopDeps)
-		await using srv = app.listen(0)
-		const {port} = srv.address() as AddressInfo
-		const res = await fetch(`http://127.0.0.1:${port}/health`)
+describe("サーバー", () => {
+	it("GET /health は 200 を返し、Helmet のヘッダが付く", async () => {
+		await using app = startApp({deps: makeServerDeps().deps})
+		const res = await fetch(`${app.base}/health`)
 		expect(res.status).toBe(200)
 		expect(await res.json()).toEqual({status: "ok"})
-		// Helmet のセキュアヘッダが既定適用されていること（ハードニング回帰ガード・T041）。
 		expect(res.headers.get("x-content-type-options")).toBe("nosniff")
+	})
+
+	it("設定が壊れていても /health は 200、ほかは原因を伏せた 500 を返す", async () => {
+		await using server = createApp(() => {
+			throw new Error("token=tok_secret_value")
+		}).listen(0)
+		const address = server.address()
+		const base = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : ""}`
+		using errorLog = vi.spyOn(console, "error").mockImplementation(() => {})
+		expect((await fetch(`${base}/health`)).status).toBe(200)
+		const res = await fetch(`${base}/mcp`, {method: "POST"})
+		expect(res.status).toBe(500)
+		expect(await res.json()).toEqual({error: "server_misconfigured"})
+		expect(errorLog).toHaveBeenCalledOnce()
 	})
 })

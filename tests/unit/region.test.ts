@@ -1,31 +1,16 @@
 import {describe, it, expect} from "vite-plus/test"
-import {normalizeRegion, cleanOptionalString} from "../../src/domain/region.js"
+import {cleanOptionalString} from "../../src/domain/fieldReader.js"
+import {normalizeRegion} from "../../src/domain/region.js"
 
 describe("cleanOptionalString", () => {
 	it("トリムし、空・非文字列は null", () => {
-		expect(cleanOptionalString(" Bourgogne ")).toBe("Bourgogne")
-		expect(cleanOptionalString("   ")).toBeNull()
-		expect(cleanOptionalString(123)).toBeNull()
-		expect(cleanOptionalString(undefined)).toBeNull()
+		expect([" Bourgogne ", "   ", 123, undefined].map(cleanOptionalString)).toEqual(["Bourgogne", null, null, null])
 	})
 })
 
 describe("normalizeRegion", () => {
-	it("各層をトリムし、欠落・空は null", () => {
-		expect(normalizeRegion({country: "France", region: " Bourgogne ", commune: ""})).toEqual({
-			country: "France",
-			region: "Bourgogne",
-			subregion: null,
-			commune: null,
-		})
-	})
-
-	it("非オブジェクトは全 null", () => {
-		expect(normalizeRegion(null)).toEqual({
-			country: null,
-			region: null,
-			subregion: null,
-			commune: null,
-		})
+	it("各層をトリムし、欠落・空・非オブジェクトは null", () => {
+		expect(normalizeRegion({country: "France", region: " Bourgogne ", commune: ""})).toEqual({country: "France", region: "Bourgogne", subregion: null, commune: null})
+		expect(normalizeRegion(null)).toEqual({country: null, region: null, subregion: null, commune: null})
 	})
 })

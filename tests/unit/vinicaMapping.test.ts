@@ -1,26 +1,18 @@
 import {describe, it, expect} from "vite-plus/test"
-import {validateRecordInput} from "../../src/domain/recordInput.js"
-import type {ValidatedRecord} from "../../src/domain/recordInput.js"
+import {validateRecordInput, type ValidatedRecord, type ValidationResult} from "../../src/domain/recordInput.js"
 import {WINE_STYLE_LABELS, deriveColorFromStyle} from "../../src/domain/wineRecord.js"
-import type {WineRecord, WineStyle} from "../../src/domain/wineRecord.js"
+import type {WineStyle} from "../../src/domain/wineRecord.js"
 import {STAGE_LABELS, TASTE_STAGE_AXES, UNKNOWN_STAGE_LABEL} from "../../src/domain/stageConversion.js"
 import {buildOverallUpsert} from "../../src/storage/recordMapping.js"
-import rawTaxonomy from "../../src/data/jsa-taxonomy.json" with {type: "json"}
-import {parseTaxonomy} from "../../src/domain/taxonomyLoader.js"
+import {JSA_TAXONOMY} from "../../src/domain/taxonomy.js"
+import {errorFields} from "../fixtures/result.js"
 import {VINICA_ALCOHOL_LABELS, VINICA_AROMA_WORDS, VINICA_RATING_LABELS, VINICA_STAGE_LABELS, VINICA_STYLE_LABELS, VINICA_VARIETY_PAIRS, VINICA_VINTAGE_YEARS} from "../fixtures/vinicaValueDomain.js"
 
 /**
- * spec 006 T023 / T024: posts 35 カラム写像表（data-model.md）の器の検証（US3）。
- *
- * 実データ（763 件）の値域フィクスチャ（tests/fixtures/vinicaValueDomain.ts）が
- * 写像表どおりに変換して validateRecordInput を通り、保存形（overall メタデータ）へ
- * 落ちることを機械的に確認する。写像ヘルパー mapPostsRow は後続インポート（#123）の
- * インポート層が担う変換の再現であり、本仕様の実装ではない。境界:
- * スタイル「不明」13 件の color 判断・名前空 5 件の除外・投稿日時 → recordedAt は
- * #123 の判断・実装であり、ここでは器がそれらを受け付けない／開いていないことまでを確認する。
+ * vinica の posts（35 カラム）の実データの値域が、data-model.md の写像表どおりに記録へ変換できることを確かめる。
+ * mapPostsRow は後続のインポート（#123）が担う変換の再現で、スタイル「不明」や名前が空の行の扱いは #123 で決める。
  */
-const taxonomy = parseTaxonomy(rawTaxonomy)
-const BASE = "https://img.example.com"
+const validate = (row: PostsRow): ValidationResult => validateRecordInput(mapPostsRow(row), JSA_TAXONOMY, "https://img.example.com")
 
 /** posts の 35 カラム名（data-model.md 写像表の左辺と一致すること）。 */
 const POSTS_COLUMNS = [
@@ -118,7 +110,7 @@ function mapPostsRow(row: PostsRow): Record<string, unknown> {
 
 /** 写像 → 検証を通し、成功を前提に検証済み記録と未変換一覧を返す。 */
 function validateRow(row: PostsRow): {value: ValidatedRecord; unconverted: {field: string; value: string; reason: string}[]} {
-	const result = validateRecordInput(mapPostsRow(row), taxonomy, BASE)
+	const result = validate(row)
 	if (!result.ok) throw new Error(`写像後の検証に失敗: ${JSON.stringify(result.errors)} / row=${JSON.stringify(row)}`)
 	return result
 }
@@ -126,7 +118,7 @@ function validateRow(row: PostsRow): {value: ValidatedRecord; unconverted: {fiel
 /** 最小の妥当行（値域テストの土台。個別カラムだけ差し替えて使う）。 */
 const BASE_ROW: PostsRow = {"ワイン名(名称1)": "テストワイン", スタイル: "赤ワイン", 評価: "3", 飲んだ日: "2024-01-15"}
 
-describe("posts 写像表の完備（T024）", () => {
+describe("posts 写像表の完備", () => {
 	it("35 カラム全てに写像先があり、意図的に落とすカラムが無い", () => {
 		// 写像先の対応表（data-model.md）。投稿日時のみインポート層（#123）が recordedAt へ設定する。
 		const mapping: Record<(typeof POSTS_COLUMNS)[number], string> = {
@@ -176,7 +168,7 @@ describe("posts 写像表の完備（T024）", () => {
 	})
 })
 
-describe("実データ値域の受理（T023）", () => {
+describe("実データ値域の受理", () => {
 	it("スタイル 9 値のうち「不明」以外 8 値が style + color 導出で受理される", () => {
 		expect(VINICA_STYLE_LABELS).toHaveLength(9)
 		for (const label of VINICA_STYLE_LABELS) {
@@ -190,9 +182,7 @@ describe("実データ値域の受理（T023）", () => {
 	})
 
 	it("スタイル「不明」は style null となり color 必須で弾かれる（#123 の個別判断に残る境界）", () => {
-		const result = validateRecordInput(mapPostsRow({...BASE_ROW, スタイル: "不明"}), taxonomy, BASE)
-		expect(result.ok).toBe(false)
-		if (!result.ok) expect(result.errors.map(e => e.field)).toContain("color")
+		expect(errorFields(validate({...BASE_ROW, スタイル: "不明"}))).toEqual(["color"])
 	})
 
 	it("評価 0〜4.5 の 10 値がすべて受理される", () => {
@@ -266,7 +256,7 @@ describe("実データ値域の受理（T023）", () => {
 	})
 })
 
-describe("プレースホルダの未入力写像（T023）", () => {
+describe("プレースホルダの未入力写像", () => {
 	it("「不明」「年」「%」が値として残らず未入力になる", () => {
 		const {value, unconverted} = validateRow({
 			...BASE_ROW,
@@ -281,13 +271,7 @@ describe("プレースホルダの未入力写像（T023）", () => {
 			渋み: "不明",
 			酸味: "不明",
 		})
-		expect(value.nameAlt).toBeNull()
-		expect(value.vintage).toBeNull()
-		expect(value.alcoholPercent).toBeNull()
-		expect(value.producer).toBeNull()
-		expect(value.producerAlt).toBeNull()
-		expect(value.tasteTerms).toEqual([])
-		expect(value.aromaTerms).toEqual([])
+		expect(value).toMatchObject({nameAlt: null, vintage: null, alcoholPercent: null, producer: null, producerAlt: null, tasteTerms: [], aromaTerms: []})
 		expect(unconverted).toEqual([])
 		expect(JSON.stringify(value)).not.toContain("不明")
 	})
@@ -298,13 +282,11 @@ describe("プレースホルダの未入力写像（T023）", () => {
 	})
 
 	it("ワイン名が空の行は name 必須で弾かれる（全項目不明 5 件の除外判断は #123）", () => {
-		const result = validateRecordInput(mapPostsRow({...BASE_ROW, "ワイン名(名称1)": ""}), taxonomy, BASE)
-		expect(result.ok).toBe(false)
-		if (!result.ok) expect(result.errors.map(e => e.field)).toContain("name")
+		expect(errorFields(validate({...BASE_ROW, "ワイン名(名称1)": ""}))).toEqual(["name"])
 	})
 })
 
-describe("全カラム入力ありの代表行（T023 / US3 シナリオ 1）", () => {
+describe("全カラム入力ありの代表行", () => {
 	it("写像表どおりに変換され、保存形（overall メタデータ）へ落ちる", () => {
 		const row: PostsRow = {
 			投稿日時: "2024/01/15 21:30",
@@ -365,25 +347,8 @@ describe("全カラム入力ありの代表行（T023 / US3 シナリオ 1）", 
 		expect(value.aromaTerms.length).toBeGreaterThan(0)
 		expect(unconverted).toEqual([])
 
-		const record: WineRecord = {...value, wineId: "test-id", recordedAt: "2024-01-15T21:30:00.000Z"}
-		const upsert = buildOverallUpsert(record)
-		expect(upsert.metadata).toMatchObject({
-			name: "テスト・キュヴェ",
-			style: "red",
-			rating: 3.5,
-			alcoholPercent: 13.5,
-			drankAt: "2024-01-15",
-			purchasedAt: "2024-01-10",
-			drankPlace: "家",
-			impression: "テスト用の感想",
-			memo: "テスト用のメモ",
-			nameAlt: "Test Cuvee",
-			producerAlt: "Test Producer",
-			grapeVarieties: [
-				{nameEn: "Cabernet Sauvignon", nameJa: "カベルネ・ソーヴィニヨン"},
-				{nameEn: "Merlot", nameJa: "メルロー"},
-			],
-		})
-		expect(upsert.data).toContain("テスト・キュヴェ")
+		const {region, ...rest} = value
+		const recordedAt = "2024-01-15T21:30:00.000Z"
+		expect(buildOverallUpsert({...value, wineId: "test-id", recordedAt}).metadata).toEqual({...rest, ...region, recordedAt})
 	})
 })

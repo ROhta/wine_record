@@ -1,10 +1,6 @@
 import type {ExpressionTaxonomy} from "../../src/domain/taxonomy.js"
 
-/**
- * 標準のテスト用 JSA タクソノミー（白/赤の最小セット）。
- * 複数テストで逐語的に重複していた共通フィクスチャ。
- * 色横断拒否や表示の検証など、意図的に異なる語彙が要るテストは各ファイルでローカルに定義する。
- */
+/** 白/赤の最小の JSA タクソノミー。 */
 export const testTaxonomy: ExpressionTaxonomy = {
 	version: "t",
 	white: {

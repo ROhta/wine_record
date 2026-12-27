@@ -1,15 +1,9 @@
 import {describe, it, expect} from "vite-plus/test"
-import {createRecordWine} from "../../src/tools/recordWine.js"
-import {createPreviewRecord} from "../../src/tools/previewRecord.js"
-import {createGetJsaTaxonomy} from "../../src/tools/getJsaTaxonomy.js"
-import type {McpServerDeps} from "../../src/server.js"
 import type {ExpressionTaxonomy} from "../../src/domain/taxonomy.js"
-import {connectClient} from "../fixtures/mcp.js"
-import {noStore} from "../fixtures/vectorStore.js"
-import {allowedImageBaseUrl} from "../fixtures/deps.js"
+import {makeServerDeps} from "../fixtures/deps.js"
+import {connectClient, textOf} from "../fixtures/mcp.js"
 
-// 表示テスト用のリッチなタクソノミー（複数 terms・selectCount=2 を含む。標準フィクスチャとは別物）。
-const tax: ExpressionTaxonomy = {
+const taxonomy: ExpressionTaxonomy = {
 	version: "2020.01.11",
 	white: {
 		appearance: [{name: "清澄度", selectCount: 1, terms: ["澄んだ", "濁った"]}],
@@ -23,79 +17,24 @@ const tax: ExpressionTaxonomy = {
 	},
 }
 
-function makeDeps(): McpServerDeps {
-	const common = {taxonomy: tax, allowedImageBaseUrl}
-	return {
-		recordWine: createRecordWine({...common, store: noStore, generateId: () => "w", now: () => "t"}),
-		previewRecord: createPreviewRecord(common),
-		getJsaTaxonomy: createGetJsaTaxonomy({taxonomy: tax}),
-		searchWines: () => Promise.resolve({ok: true, items: []}),
-	}
-}
+const call = async (args: Record<string, unknown>) => (await connectClient(makeServerDeps(taxonomy).deps)).callTool({name: "get_jsa_taxonomy", arguments: args})
 
-describe("get_jsa_taxonomy 契約（MCP プロトコル経由）", () => {
-	it("tools/list に get_jsa_taxonomy が入力スキーマ付きで現れる", async () => {
-		const client = await connectClient(makeDeps())
-		const {tools} = await client.listTools()
-		const tool = tools.find(t => t.name === "get_jsa_taxonomy")
-		expect(tool).toBeDefined()
-		expect(tool?.inputSchema).toBeDefined()
-		await client.close()
-	})
-
-	it("color=white で白の3カテゴリをサブカテゴリ（name/selectCount/terms）付きで返す", async () => {
-		const client = await connectClient(makeDeps())
-		const res = await client.callTool({name: "get_jsa_taxonomy", arguments: {color: "white"}})
-		expect(res.isError).toBeFalsy()
-		const sc = res.structuredContent as {
-			color: string
-			version: string
-			appearance: {name: string; selectCount: number; terms: string[]}[]
-			aroma: unknown[]
-			taste: unknown[]
-		}
-		expect(sc.color).toBe("white")
-		expect(sc.version).toBe("2020.01.11")
-		expect(sc.appearance[0]?.name).toBe("清澄度")
-		expect(sc.appearance[0]?.selectCount).toBe(1)
-		expect(sc.appearance[0]?.terms).toContain("澄んだ")
-		expect(sc.aroma).toBeDefined()
-		expect(sc.taste).toBeDefined()
-		await client.close()
+describe("get_jsa_taxonomy 契約", () => {
+	it("color=white で白の 3 カテゴリを返し、テキストにも用語を並べる", async () => {
+		const res = await call({color: "white"})
+		expect(res.structuredContent).toEqual({color: "white", version: "2020.01.11", ...taxonomy.white})
+		expect(textOf(res)).toContain("- 第一印象（目安 2 個）: 閉じている / 華やか")
 	})
 
 	it("category 指定で該当カテゴリのみ返す", async () => {
-		const client = await connectClient(makeDeps())
-		const res = await client.callTool({
-			name: "get_jsa_taxonomy",
-			arguments: {color: "red", category: "taste"},
-		})
-		expect(res.isError).toBeFalsy()
-		const sc = res.structuredContent as Record<string, unknown>
-		expect(sc["taste"]).toBeDefined()
-		expect(sc["appearance"]).toBeUndefined()
-		expect(sc["aroma"]).toBeUndefined()
-		await client.close()
+		const res = await call({color: "red", category: "taste"})
+		expect(res.structuredContent).toEqual({color: "red", version: "2020.01.11", taste: taxonomy.red.taste})
 	})
 
-	it("color 不正は isError かつフィールド別エラー（color）を返す", async () => {
-		const client = await connectClient(makeDeps())
-		const res = await client.callTool({name: "get_jsa_taxonomy", arguments: {color: "rose"}})
-		expect(res.isError).toBe(true)
-		const sc = res.structuredContent as {errors: {field: string}[]}
-		expect(sc.errors.map(e => e.field)).toContain("color")
-		await client.close()
-	})
-
-	it("category 不正は isError かつフィールド別エラー（category）を返す", async () => {
-		const client = await connectClient(makeDeps())
-		const res = await client.callTool({
-			name: "get_jsa_taxonomy",
-			arguments: {color: "white", category: "bouquet"},
-		})
-		expect(res.isError).toBe(true)
-		const sc = res.structuredContent as {errors: {field: string}[]}
-		expect(sc.errors.map(e => e.field)).toContain("category")
-		await client.close()
+	it.each([
+		[{color: "rose"}, "color"],
+		[{color: "white", category: "bouquet"}, "category"],
+	])("%o は %s のエラーを返す", async (args, field) => {
+		expect(await call(args)).toMatchObject({isError: true, structuredContent: {errors: [{field}]}})
 	})
 })
