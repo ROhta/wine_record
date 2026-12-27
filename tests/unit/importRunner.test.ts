@@ -3,7 +3,7 @@ import {tmpdir} from "node:os"
 import {join} from "node:path"
 import {describe, expect, it, vi} from "vite-plus/test"
 import {createImportPlan, type ImportPlan} from "../../src/import/importPlan.js"
-import {applyImport, ImportApplyError, ImportValidationError} from "../../src/import/importRunner.js"
+import {applyImport, ImportApplyError, ImportProbeError, ImportRollbackError, ImportValidationError, probeImport, rollbackImport} from "../../src/import/importRunner.js"
 import type {ImportReport} from "../../src/import/report.js"
 import {buildAspectUpserts, buildOverallUpsert} from "../../src/storage/recordMapping.js"
 import type {Namespace, UpsertItem, VectorStore} from "../../src/storage/vectorStore.js"
@@ -64,7 +64,12 @@ function failingStore(base: StatefulStore, shouldFail: (call: {method: string; n
 			(ns: Namespace, ids: readonly string[]) => base.store.fetch(ns, ids),
 		),
 		query: (ns, opts) => base.store.query(ns, opts),
-		scan: ns => base.store.scan(ns),
+		scan: wrap(
+			"scan",
+			(ns: Namespace) => ns,
+			(_ns: Namespace) => [],
+			(ns: Namespace) => base.store.scan(ns),
+		),
 	}
 	return {store, attempts}
 }
@@ -360,5 +365,334 @@ describe("VectorStore バッチ拡張（フェイクのセマンティクス）"
 		expect(await state.store.deleteMany("overall", ["vinica-x", "vinica-none"])).toBe(1)
 		expect(state.data.get("overall")?.size).toBe(0)
 		expect(state.data.get("aroma")?.size).toBe(1)
+	})
+})
+
+/** 品種を持つ合成行の上書き。 */
+const VARIETY = {"品種1(名称1)": "Cabernet Sauvignon", "品種1(名称2)": "カベルネ・ソーヴィニヨン", "品種2(名称1)": "Merlot", "品種2(名称2)": "メルロー"} as const
+
+function probe(store: VectorStore, plan: ImportPlan, extra: Partial<Parameters<typeof probeImport>[0]> = {}): Promise<ImportReport> {
+	return probeImport({store, plan, inputSha256: INPUT_SHA256, now: () => NOW, sleep: () => Promise.resolve(), ...extra})
+}
+
+/** overall の grapeVarieties を JSON 文字列化して保存するラッパー（006 T028 が必要になる壊れ方の再現）。 */
+function manglingStore(base: StatefulStore): VectorStore {
+	return {
+		...base.store,
+		upsertMany: (ns, items) =>
+			base.store.upsertMany(
+				ns,
+				items.map(item => (ns === "overall" ? {...item, metadata: {...item.metadata, grapeVarieties: JSON.stringify(item.metadata["grapeVarieties"])}} : item)),
+			),
+	}
+}
+
+describe("probe: 実機確認（FR-011 / research D5）", () => {
+	it("品種を持つ先頭 1 件だけを保存し、fetch / scan 両経路で復元を確認して残す", async () => {
+		const plan = planOf([
+			{"ワイン名(名称1)": "品種なし", 投稿日時: "2024/01/15 21:30"},
+			{"ワイン名(名称1)": "品種あり先頭", 投稿日時: "2024/01/16 21:30", ...VARIETY},
+			{"ワイン名(名称1)": "品種あり次点", 投稿日時: "2024/01/17 21:30", ...VARIETY},
+		])
+		const state = makeStatefulStore()
+		const reportPath = await tempReportPath()
+		const {store, attempts} = failingStore(state, () => null)
+		const report = await probe(store, plan, {reportPath})
+
+		const probed = plan.targets[1]
+		if (probed === undefined) throw new Error("target がありません")
+		expect(report.mode).toBe("probe")
+		expect(report.executedAt).toBe(NOW)
+		expect(report.inputSha256).toBe(INPUT_SHA256)
+		expect(report.failure).toBeNull()
+		expect(report.counts).toEqual({input: 3, targets: 3, saved: 1, skipped: 0, repaired: 0, excluded: 0, errors: 0})
+		expect(report.savedIds).toEqual([probed.wineId])
+		expect(report.skippedIds).toEqual([])
+		// 保存は probe 対象の 1 件だけ（overall + 表現のある観点）
+		expect(state.data.get("overall")?.size).toBe(1)
+		expect(state.data.get("overall")?.get(probed.wineId)).toEqual(buildOverallUpsert(probed.record))
+		expect(state.data.get("aroma")?.has(probed.wineId)).toBe(true)
+		expect(state.data.get("taste")?.has(probed.wineId)).toBe(true)
+		// 復元確認は fetch と scan の両経路で行う
+		expect(attempts.some(a => a.method === "fetch" && a.namespace === "overall")).toBe(true)
+		expect(attempts.some(a => a.method === "scan" && a.namespace === "overall")).toBe(true)
+		expect(JSON.parse(await readFile(reportPath, "utf8"))).toEqual(report)
+	})
+
+	it("成功した 1 件が残り、後続 apply でスキップされる（補完も不要）", async () => {
+		const plan = planOf([
+			{"ワイン名(名称1)": "品種あり", 投稿日時: "2024/01/15 21:30", ...VARIETY},
+			{"ワイン名(名称1)": "別のワイン", 投稿日時: "2024/01/16 21:30"},
+		])
+		const state = makeStatefulStore()
+		const probeReport = await probe(state.store, plan)
+		const report = await apply(state.store, plan)
+		expect(report.counts).toMatchObject({saved: 1, skipped: 1, repaired: 0})
+		expect(report.skippedIds).toEqual(probeReport.savedIds)
+		expect(state.data.get("overall")?.size).toBe(2)
+	})
+
+	it("復元が一致しない場合はその ID を 4 namespace 全てから削除し、失敗として報告する", async () => {
+		const plan = planOf([{"ワイン名(名称1)": "品種あり", 投稿日時: "2024/01/15 21:30", ...VARIETY}])
+		const state = makeStatefulStore()
+		const reportPath = await tempReportPath()
+		const error = await probe(manglingStore(state), plan, {reportPath}).catch((e: unknown) => e)
+		expect(error).toBeInstanceOf(ImportProbeError)
+		const report = (error as ImportProbeError).report
+		expect(report.mode).toBe("probe")
+		expect(report.failure).toContain("grapeVarieties")
+		expect(report.counts.saved).toBe(0)
+		expect(report.savedIds).toEqual([])
+		for (const namespace of ["overall", "appearance", "aroma", "taste"] as const) {
+			expect(state.data.get(namespace)?.size).toBe(0)
+		}
+		expect(state.deletes.map(d => d.namespace)).toEqual(["overall", "appearance", "aroma", "taste"])
+		expect(JSON.parse(await readFile(reportPath, "utf8"))).toEqual(report)
+	})
+
+	it("scan 経路だけ復元が一致しない場合も失敗として削除する", async () => {
+		const plan = planOf([{"ワイン名(名称1)": "品種あり", 投稿日時: "2024/01/15 21:30", ...VARIETY}])
+		const state = makeStatefulStore()
+		const store: VectorStore = {
+			...state.store,
+			scan: async ns => (await state.store.scan(ns)).map(r => ({...r, metadata: {...r.metadata, grapeVarieties: "壊れた値"}})),
+		}
+		const error = await probe(store, plan).catch((e: unknown) => e)
+		expect(error).toBeInstanceOf(ImportProbeError)
+		expect((error as ImportProbeError).report.failure).toContain("scan")
+		expect(state.data.get("overall")?.size).toBe(0)
+	})
+
+	it("結果整合性の遅延では復元確認をリトライして成功する", async () => {
+		const plan = planOf([{"ワイン名(名称1)": "品種あり", 投稿日時: "2024/01/15 21:30", ...VARIETY}])
+		const state = makeStatefulStore()
+		let fetchCalls = 0
+		let scanCalls = 0
+		const store: VectorStore = {
+			...state.store,
+			fetch: async (ns, ids) => {
+				fetchCalls += 1
+				// 1 回目は既存判定（保存前）、2・3 回目は復元確認だがまだ見えない
+				if (fetchCalls === 2 || fetchCalls === 3) return []
+				return state.store.fetch(ns, ids)
+			},
+			scan: async ns => {
+				scanCalls += 1
+				if (scanCalls === 1) return []
+				return state.store.scan(ns)
+			},
+		}
+		const sleep = vi.fn((_ms: number) => Promise.resolve())
+		const report = await probe(store, plan, {sleep, verifyDelayMs: 250})
+		expect(report.counts.saved).toBe(1)
+		// fetch 遅延 2 回 + scan 遅延 1 回で、試行の合間に 3 回待つ
+		expect(sleep.mock.calls.map(c => c[0])).toEqual([250, 250, 250])
+		expect(state.data.get("overall")?.size).toBe(1)
+	})
+
+	it("保存途中の恒常的失敗でも保存済み分を全 namespace から削除して停止する", async () => {
+		const plan = planOf([{"ワイン名(名称1)": "品種あり", 投稿日時: "2024/01/15 21:30", ...VARIETY}])
+		const state = makeStatefulStore()
+		const {store} = failingStore(state, call => (call.method === "upsertMany" && call.namespace === "aroma" ? httpError(401) : null))
+		const error = await probe(store, plan).catch((e: unknown) => e)
+		expect(error).toBeInstanceOf(ImportProbeError)
+		expect((error as ImportProbeError).report.failure).toContain("401")
+		expect(state.data.get("overall")?.size).toBe(0)
+		expect(state.data.get("taste")?.size).toBe(0)
+	})
+
+	it("既に存在する記録は書き換えずに復元確認だけ行い、スキップとして報告する", async () => {
+		const plan = planOf([{"ワイン名(名称1)": "品種あり", 投稿日時: "2024/01/15 21:30", ...VARIETY}])
+		const state = makeStatefulStore()
+		const existingId = seedExisting(state, plan, 0, ["aroma", "taste"])
+		const report = await probe(state.store, plan)
+		expect(report.counts).toMatchObject({saved: 0, skipped: 1})
+		expect(report.savedIds).toEqual([])
+		expect(report.skippedIds).toEqual([existingId])
+		expect(state.batchUpserts).toEqual([])
+		expect(state.data.get("overall")?.get(existingId)?.metadata["name"]).toBe("既存の名前")
+	})
+
+	it("既存記録の復元が一致しない場合は失敗として報告するが、既存記録は削除しない（FR-008）", async () => {
+		const plan = planOf([{"ワイン名(名称1)": "品種あり", 投稿日時: "2024/01/15 21:30", ...VARIETY}])
+		const state = makeStatefulStore()
+		const existingId = seedExisting(state, plan, 0, ["aroma", "taste"])
+		const seeded = state.data.get("overall")?.get(existingId)
+		if (seeded === undefined) throw new Error("seed がありません")
+		state.data.get("overall")?.set(existingId, {...seeded, metadata: {...seeded.metadata, grapeVarieties: JSON.stringify(seeded.metadata["grapeVarieties"])}})
+		const error = await probe(state.store, plan).catch((e: unknown) => e)
+		expect(error).toBeInstanceOf(ImportProbeError)
+		expect(state.data.get("overall")?.has(existingId)).toBe(true)
+		expect(state.deletes).toEqual([])
+	})
+
+	it("品種を持つ対象行が無い計画では書き込まずに失敗する", async () => {
+		const plan = planOf([{}])
+		const state = makeStatefulStore()
+		const error = await probe(state.store, plan).catch((e: unknown) => e)
+		expect(error).toBeInstanceOf(ImportProbeError)
+		expect((error as ImportProbeError).report.failure).toContain("品種")
+		expect(state.batchUpserts).toEqual([])
+		expect(state.data.get("overall")?.size).toBe(0)
+	})
+
+	it("検証エラーがある計画は拒否し、store に触れない", async () => {
+		const plan = planOf([{"ワイン名(名称1)": "判定表に無いワイン", スタイル: "不明", 投稿日時: "2024/01/16 21:30", ...VARIETY}])
+		expect(plan.errors).toHaveLength(1)
+		const state = makeStatefulStore()
+		const {store, attempts} = failingStore(state, () => null)
+		const error = await probe(store, plan).catch((e: unknown) => e)
+		expect(error).toBeInstanceOf(ImportValidationError)
+		expect(attempts).toEqual([])
+	})
+})
+
+/** rollback の入力になる apply レポート（最小形）。 */
+function sourceReport(savedIds: string[]): ImportReport {
+	return {
+		mode: "apply",
+		executedAt: NOW,
+		inputSha256: INPUT_SHA256,
+		counts: {input: savedIds.length, targets: savedIds.length, saved: savedIds.length, skipped: 0, repaired: 0, excluded: 0, errors: 0},
+		savedIds,
+		skippedIds: [],
+		repairedIds: [],
+		excluded: [],
+		errors: [],
+		unconvertedSummary: {aromaTotal: 0, aromaByWord: {}, fruitinessTotal: 0},
+		unconvertedByRecord: [],
+		inferredColors: [],
+		failure: null,
+	}
+}
+
+function seedAllNamespaces(state: StatefulStore, ids: string[]): void {
+	for (const namespace of ["overall", "appearance", "aroma", "taste"] as const) {
+		for (const id of ids) state.data.get(namespace)?.set(id, {id, data: "d", metadata: {wineId: id}})
+	}
+}
+
+function rollback(store: VectorStore, report: ImportReport, extra: Partial<Parameters<typeof rollbackImport>[0]> = {}): Promise<ImportReport> {
+	return rollbackImport({store, sourceReport: report, now: () => NOW, sleep: () => Promise.resolve(), ...extra})
+}
+
+describe("rollback: インポート分の取り消し（US4 / FR-008）", () => {
+	it("vinica- 接頭辞の ID だけを 4 namespace 全てから削除し、UUID の記録に触れない", async () => {
+		const state = makeStatefulStore()
+		const uuid = "550e8400-e29b-41d4-a716-446655440000"
+		seedAllNamespaces(state, ["vinica-aaa", "vinica-bbb", uuid])
+		const warnings: string[] = []
+		const reportPath = await tempReportPath()
+		const report = await rollback(state.store, sourceReport(["vinica-aaa", uuid, "vinica-bbb"]), {reportPath, onWarning: id => warnings.push(id)})
+
+		expect(report.mode).toBe("rollback")
+		expect(report.executedAt).toBe(NOW)
+		expect(report.inputSha256).toBe(INPUT_SHA256)
+		expect(report.failure).toBeNull()
+		expect(report.counts).toEqual({input: 3, targets: 2, saved: 0, skipped: 1, repaired: 0, excluded: 0, errors: 0})
+		expect(report.savedIds).toEqual(["vinica-aaa", "vinica-bbb"])
+		expect(report.skippedIds).toEqual([uuid])
+		expect(warnings).toEqual([uuid])
+		for (const namespace of ["overall", "appearance", "aroma", "taste"] as const) {
+			expect([...(state.data.get(namespace)?.keys() ?? [])]).toEqual([uuid])
+		}
+		expect(state.deletes.map(d => d.namespace)).toEqual(["overall", "appearance", "aroma", "taste"])
+		expect(JSON.parse(await readFile(reportPath, "utf8"))).toEqual(report)
+	})
+
+	it("削除前に件数が提示され、レポートが書き出されてから削除される", async () => {
+		const state = makeStatefulStore()
+		seedAllNamespaces(state, ["vinica-aaa"])
+		const reportPath = await tempReportPath()
+		const events: string[] = []
+		const report = await rollback(state.store, sourceReport(["vinica-aaa"]), {
+			reportPath,
+			onBeforeDelete: async ({targetIds, rejectedIds}) => {
+				events.push(`before:${targetIds.length}:${rejectedIds.length}`)
+				// 提示時点ではまだ削除されておらず、レポートは書き出し済み
+				expect(state.data.get("overall")?.has("vinica-aaa")).toBe(true)
+				const written = JSON.parse(await readFile(reportPath, "utf8")) as ImportReport
+				expect(written.mode).toBe("rollback")
+				expect(written.savedIds).toEqual(["vinica-aaa"])
+			},
+		})
+		expect(events).toEqual(["before:1:0"])
+		expect(report.counts.targets).toBe(1)
+		expect(state.data.get("overall")?.size).toBe(0)
+	})
+
+	it("namespace ごとに 100 件単位でバッチ削除する", async () => {
+		const state = makeStatefulStore()
+		const ids = Array.from({length: 205}, (_, i) => `vinica-${String(i).padStart(3, "0")}`)
+		seedAllNamespaces(state, ids)
+		await rollback(state.store, sourceReport(ids))
+		for (const namespace of ["overall", "appearance", "aroma", "taste"] as const) {
+			expect(state.deletes.filter(d => d.namespace === namespace).map(d => d.ids.length)).toEqual([100, 100, 5])
+			expect(state.data.get(namespace)?.size).toBe(0)
+		}
+	})
+
+	it("重複した savedIds は 1 回だけ削除対象になる", async () => {
+		const state = makeStatefulStore()
+		seedAllNamespaces(state, ["vinica-aaa"])
+		const report = await rollback(state.store, sourceReport(["vinica-aaa", "vinica-aaa"]))
+		expect(report.counts).toMatchObject({input: 2, targets: 1})
+		expect(report.savedIds).toEqual(["vinica-aaa"])
+		expect(state.deletes.filter(d => d.namespace === "overall")).toHaveLength(1)
+	})
+
+	it("途中失敗で停止してレポートに失敗を残し、再実行で残りが消える", async () => {
+		const state = makeStatefulStore()
+		seedAllNamespaces(state, ["vinica-aaa"])
+		const reportPath = await tempReportPath()
+		const {store} = failingStore(state, call => (call.method === "deleteMany" && call.namespace === "aroma" ? httpError(401) : null))
+		const error = await rollback(store, sourceReport(["vinica-aaa"]), {reportPath}).catch((e: unknown) => e)
+		expect(error).toBeInstanceOf(ImportRollbackError)
+		const report = (error as ImportRollbackError).report
+		expect(report.failure).toContain("401")
+		expect(JSON.parse(await readFile(reportPath, "utf8"))).toEqual(report)
+		// overall・appearance は削除済み、aroma・taste が残る
+		expect(state.data.get("overall")?.size).toBe(0)
+		expect(state.data.get("aroma")?.size).toBe(1)
+
+		const retry = await rollback(state.store, sourceReport(["vinica-aaa"]))
+		expect(retry.failure).toBeNull()
+		for (const namespace of ["overall", "appearance", "aroma", "taste"] as const) {
+			expect(state.data.get(namespace)?.size).toBe(0)
+		}
+	})
+
+	it("429 はバックオフ付きでリトライする", async () => {
+		const state = makeStatefulStore()
+		seedAllNamespaces(state, ["vinica-aaa"])
+		let failures = 0
+		const {store} = failingStore(state, call => {
+			if (call.method === "deleteMany" && call.namespace === "overall" && failures < 2) {
+				failures += 1
+				return httpError(429)
+			}
+			return null
+		})
+		const sleep = vi.fn((_ms: number) => Promise.resolve())
+		const report = await rollback(store, sourceReport(["vinica-aaa"]), {sleep, baseDelayMs: 100})
+		expect(report.failure).toBeNull()
+		expect(sleep.mock.calls.map(c => c[0])).toEqual([100, 200])
+		expect(state.data.get("overall")?.size).toBe(0)
+	})
+
+	it("対象が無い場合（空・全て接頭辞なし）は削除せず、警告だけ出す", async () => {
+		const state = makeStatefulStore()
+		const uuid = "550e8400-e29b-41d4-a716-446655440000"
+		seedAllNamespaces(state, [uuid])
+		const warnings: string[] = []
+		const report = await rollback(state.store, sourceReport([uuid]), {onWarning: id => warnings.push(id)})
+		expect(report.counts).toMatchObject({input: 1, targets: 0, skipped: 1})
+		expect(warnings).toEqual([uuid])
+		expect(state.deletes).toEqual([])
+		expect(state.data.get("overall")?.has(uuid)).toBe(true)
+
+		const empty = await rollback(state.store, sourceReport([]))
+		expect(empty.counts).toMatchObject({input: 0, targets: 0, skipped: 0})
+		expect(state.deletes).toEqual([])
 	})
 })

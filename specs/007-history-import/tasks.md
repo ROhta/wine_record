@@ -110,13 +110,13 @@ probe 失敗時にその ID が全 namespace から消えること、rollback �
 
 ### テスト（★先行）
 
-- [ ] T013 [US4] `tests/unit/importRunner.test.ts` に probe と rollback のケースを追加する（quickstart 6）: probe が品種を持つ先頭 1 件を保存し fetch / scan 両経路で `grapeVarieties` がオブジェクト配列のまま復元されることを確認すること、成功した 1 件が残り後続 apply でスキップされること、復元が一致しない場合にその ID が 4 namespace 全てから削除され失敗として報告されること、rollback がレポートの `savedIds` のうち `vinica-` 接頭辞の ID だけを 4 namespace 全てから削除し、接頭辞を持たない ID は警告して対象から外すこと（UUID の既存記録に触れないこと）、削除前に件数が提示されレポートが書き出されること ★先行・失敗を確認
+- [x] T013 [US4] `tests/unit/importRunner.test.ts` に probe と rollback のケースを追加する（quickstart 6）: probe が品種を持つ先頭 1 件を保存し fetch / scan 両経路で `grapeVarieties` がオブジェクト配列のまま復元されることを確認すること、成功した 1 件が残り後続 apply でスキップされること、復元が一致しない場合にその ID が 4 namespace 全てから削除され失敗として報告されること、rollback がレポートの `savedIds` のうち `vinica-` 接頭辞の ID だけを 4 namespace 全てから削除し、接頭辞を持たない ID は警告して対象から外すこと（UUID の既存記録に触れないこと）、削除前に件数が提示されレポートが書き出されること ★先行・失敗を確認
 
 ### 実装
 
-- [ ] T014 [US4] `src/import/importRunner.ts` に probe 実行を実装する: 対象行のうち品種を持つ先頭 1 件の保存、結果整合性の遅延に備えたリトライ付きの fetch / scan 両経路の復元確認、成功時はその 1 件を残してレポート書き出し、失敗時はその ID を全 namespace から削除して停止（FR-011、research D5）
-- [ ] T015 [US4] `src/import/importRunner.ts` に rollback 実行を実装する: レポートの `savedIds` から `vinica-` 接頭辞の ID のみを 4 namespace 全てからバッチ削除する（T009 のバッチ削除を使う）。接頭辞を持たない ID は警告して除外する。レポートを失った場合の接頭辞走査による ID 再構成は手順として quickstart / ドキュメントに残す範囲とし、コード化はしない（原則 V）
-- [ ] T016 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する
+- [x] T014 [US4] `src/import/importRunner.ts` に probe 実行を実装する: 対象行のうち品種を持つ先頭 1 件の保存、結果整合性の遅延に備えたリトライ付きの fetch / scan 両経路の復元確認、成功時はその 1 件を残してレポート書き出し、失敗時はその ID を全 namespace から削除して停止（FR-011、research D5）
+- [x] T015 [US4] `src/import/importRunner.ts` に rollback 実行を実装する: レポートの `savedIds` から `vinica-` 接頭辞の ID のみを 4 namespace 全てからバッチ削除する（T009 のバッチ削除を使う）。接頭辞を持たない ID は警告して除外する。レポートを失った場合の接頭辞走査による ID 再構成は手順として quickstart / ドキュメントに残す範囲とし、コード化はしない（原則 V）
+- [x] T016 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する
 
 **チェックポイント**: Phase 3 完了 = 実機確認と取り消しの実行系がフェイクで検証済み。残るは CLI からの到達可能性
 

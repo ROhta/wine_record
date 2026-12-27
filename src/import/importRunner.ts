@@ -7,12 +7,12 @@ import {unconvertedByRecordFromPlan, writeImportReport, type ImportReport} from 
 /** namespace ごとのバッチ件数（research D6）。 */
 export const IMPORT_BATCH_SIZE = 100
 
-/** 検証エラーありの計画を apply が拒否した。書き込みも既存照合も行っていない。 */
+/** 検証エラーありの計画を apply / probe が拒否した。書き込みも既存照合も行っていない。 */
 export class ImportValidationError extends Error {
 	readonly errors: ImportRowError[]
 
-	constructor(errors: ImportRowError[]) {
-		super(`検証エラーが ${errors.length} 件あるため apply を拒否しました。データまたは写像を直して dry-run し直してください`)
+	constructor(errors: ImportRowError[], mode: "apply" | "probe" = "apply") {
+		super(`検証エラーが ${errors.length} 件あるため ${mode} を拒否しました。データまたは写像を直して dry-run し直してください`)
 		this.name = "ImportValidationError"
 		this.errors = errors
 	}
@@ -243,5 +243,298 @@ export async function applyImport(options: ApplyImportOptions): Promise<ImportRe
 			throw new ImportApplyError(buildReport(`レポートの書き出しに失敗しました（保存自体は完了）: ${message}`), error)
 		}
 	}
+	return report
+}
+
+/** probe が失敗した（品種付き対象なし・保存失敗・復元不一致）。そこまでのレポートを持つ。 */
+export class ImportProbeError extends Error {
+	readonly report: ImportReport
+	override readonly cause: unknown
+
+	constructor(report: ImportReport, cause?: unknown) {
+		super(`probe が失敗しました: ${report.failure ?? "不明なエラー"}`)
+		this.name = "ImportProbeError"
+		this.report = report
+		this.cause = cause
+	}
+}
+
+/** rollback の削除途中で停止した。そこまでのレポートを持つ。再実行すれば残りが消える。 */
+export class ImportRollbackError extends Error {
+	readonly report: ImportReport
+	override readonly cause: unknown
+
+	constructor(report: ImportReport, cause: unknown) {
+		super(`rollback が途中で失敗しました: ${report.failure ?? "不明なエラー"}。再実行すれば残りが消えます`)
+		this.name = "ImportRollbackError"
+		this.report = report
+		this.cause = cause
+	}
+}
+
+/** 4 namespace 全て（overall が正本、残りは観点別）。削除・後始末の対象範囲。 */
+const ALL_NAMESPACES: readonly Namespace[] = ["overall", ...EXPRESSION_CATEGORIES]
+
+/** vinica- 接頭辞（research D1）。インポート分の判別はこれだけに依る。 */
+const IMPORT_ID_PREFIX = "vinica-"
+
+/** 失敗レポートを書き出す。書き出し失敗で本来の失敗を覆い隠さない（レポート自体は例外に載る）。 */
+async function writeFailureReport(path: string | undefined, report: ImportReport): Promise<void> {
+	if (path === undefined) return
+	try {
+		await writeImportReport(path, report)
+	} catch {
+		// 握りつぶす（apply の途中失敗と同じ扱い）
+	}
+}
+
+export interface ProbeImportOptions extends ImportRetryOptions {
+	store: VectorStore
+	plan: ImportPlan
+	/** 入力 CSV の sha256（レポートに記録する）。 */
+	inputSha256: string
+	/** 指定時は成功・失敗のどちらでもレポート JSON を書き出す。 */
+	reportPath?: string
+	/** テスト用の差し替え口。既定は現在時刻（UTC ISO 8601）。 */
+	now?: () => string
+	/** 復元確認の最大試行回数（結果整合性の遅延対策）。既定 5。 */
+	verifyMaxAttempts?: number
+	/** 復元確認のリトライ間隔（ms）。既定 1000。 */
+	verifyDelayMs?: number
+}
+
+/** 復元された grapeVarieties が保存したオブジェクト配列と完全一致するか。 */
+function grapeVarietiesRestored(actual: unknown, expected: readonly {nameEn: string | null; nameJa: string | null}[]): boolean {
+	if (!Array.isArray(actual) || actual.length !== expected.length) return false
+	return expected.every((variety, i) => {
+		const restored: unknown = actual[i]
+		if (typeof restored !== "object" || restored === null || Array.isArray(restored)) return false
+		const keys = Object.keys(restored).sort()
+		if (keys.length !== 2 || keys[0] !== "nameEn" || keys[1] !== "nameJa") return false
+		const record = restored as Record<string, unknown>
+		return record["nameEn"] === variety.nameEn && record["nameJa"] === variety.nameJa
+	})
+}
+
+/**
+ * 本番書き込み前の実機確認（FR-011、research D5）。
+ * 品種を持つ先頭 1 件を本番経路（overall → 観点別）で保存し、fetch / scan 両経路で
+ * grapeVarieties がオブジェクト配列のまま復元されることを、結果整合性の遅延に備えた
+ * リトライ付きで確認する。成功すればその 1 件はインポート済みとして残り、後続 apply で
+ * スキップされる。失敗すれば今回保存した分を 4 namespace 全てから削除して停止する
+ * （spec 006 T028 の代替を実施してから再試行する分岐）。
+ * 既に存在する記録は書き換えず復元確認だけ行う。その復元が一致しない場合も失敗として
+ * 報告するが、既存記録は削除しない（FR-008。削除は今回保存した分だけに限る）。
+ * 検証エラーがある計画は apply と同様に拒否する。
+ */
+export async function probeImport(options: ProbeImportOptions): Promise<ImportReport> {
+	const {store, plan} = options
+	if (plan.errors.length > 0) throw new ImportValidationError(plan.errors, "probe")
+	const verifyMaxAttempts = options.verifyMaxAttempts ?? 5
+	const verifyDelayMs = options.verifyDelayMs ?? 1000
+	if (!Number.isInteger(verifyMaxAttempts) || verifyMaxAttempts < 1) throw new RangeError(`verifyMaxAttempts は 1 以上の整数でなければなりません: ${verifyMaxAttempts}`)
+	if (!Number.isFinite(verifyDelayMs) || verifyDelayMs < 0) throw new RangeError(`verifyDelayMs は 0 以上の数でなければなりません: ${verifyDelayMs}`)
+	const sleep = options.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)))
+
+	const target = plan.targets.find(t => t.record.grapeVarieties.length > 0)
+	let saved = false
+	let skipped = false
+	const buildReport = (failure: string | null): ImportReport => ({
+		mode: "probe",
+		executedAt: options.now?.() ?? Temporal.Now.instant().toString({smallestUnit: "millisecond"}),
+		inputSha256: options.inputSha256,
+		counts: {
+			input: plan.inputCount,
+			targets: plan.targets.length,
+			saved: saved && failure === null ? 1 : 0,
+			skipped: skipped ? 1 : 0,
+			repaired: 0,
+			excluded: plan.excluded.length,
+			errors: plan.errors.length,
+		},
+		savedIds: saved && failure === null && target !== undefined ? [target.wineId] : [],
+		skippedIds: skipped && target !== undefined ? [target.wineId] : [],
+		repairedIds: [],
+		excluded: plan.excluded,
+		errors: plan.errors,
+		unconvertedSummary: plan.unconvertedSummary,
+		unconvertedByRecord: unconvertedByRecordFromPlan(plan),
+		inferredColors: plan.inferredColors,
+		failure,
+	})
+	const fail = async (failure: string, cause?: unknown): Promise<never> => {
+		const report = buildReport(failure)
+		await writeFailureReport(options.reportPath, report)
+		throw new ImportProbeError(report, cause)
+	}
+
+	if (target === undefined) {
+		return fail("品種を持つ対象行が無いため probe できません。入力を確認してください")
+	}
+
+	// 既存判定。ここで失敗したら状態不明のため、削除などの後始末はしない
+	let existing: Set<string>
+	try {
+		existing = await findExistingIds(store, "overall", [target.wineId], options)
+	} catch (error) {
+		return fail(`既存判定に失敗しました: ${Error.isError(error) ? error.message : String(error)}`, error)
+	}
+	skipped = existing.has(target.wineId)
+
+	if (!skipped) {
+		try {
+			await withImportRetry(() => store.upsertMany("overall", [buildOverallUpsert(target.record)]), options)
+			// overall の保存が受理された時点から、失敗時は後始末の削除対象になる
+			saved = true
+			for (const {namespace, item} of buildAspectUpserts(target.record)) {
+				await withImportRetry(() => store.upsertMany(namespace, [item]), options)
+			}
+		} catch (error) {
+			const cleanupFailure = await deleteFromAllNamespaces(store, [target.wineId], options)
+			const detail = Error.isError(error) ? error.message : String(error)
+			return fail(cleanupFailure === null ? `保存に失敗しました: ${detail}` : `保存に失敗しました: ${detail}（後始末の削除も失敗: ${cleanupFailure}）`, error)
+		}
+	}
+
+	// fetch / scan 両経路の復元確認。遅延で見えない・一致しない間はリトライする
+	const expected = target.record.grapeVarieties
+	let mismatch = "復元確認が完了しませんでした"
+	for (let attempt = 1; attempt <= verifyMaxAttempts; attempt += 1) {
+		try {
+			const fetched = await withImportRetry(() => store.fetch("overall", [target.wineId]), options)
+			const fetchedVarieties = fetched.find(r => r.id === target.wineId)?.metadata?.["grapeVarieties"]
+			if (!grapeVarietiesRestored(fetchedVarieties, expected)) {
+				mismatch = `fetch 経路で grapeVarieties がオブジェクト配列のまま復元されませんでした（期待: ${JSON.stringify(expected)}、実際: ${JSON.stringify(fetchedVarieties ?? null)}）`
+			} else {
+				const scanned = await withImportRetry(() => store.scan("overall"), options)
+				const scannedVarieties = scanned.find(r => r.id === target.wineId)?.metadata?.["grapeVarieties"]
+				if (grapeVarietiesRestored(scannedVarieties, expected)) {
+					const report = buildReport(null)
+					if (options.reportPath !== undefined) await writeImportReport(options.reportPath, report)
+					return report
+				}
+				mismatch = `scan 経路で grapeVarieties がオブジェクト配列のまま復元されませんでした（期待: ${JSON.stringify(expected)}、実際: ${JSON.stringify(scannedVarieties ?? null)}）`
+			}
+		} catch (error) {
+			mismatch = `復元確認に失敗しました: ${Error.isError(error) ? error.message : String(error)}`
+			// 429 / 5xx は withImportRetry が吸収済み。恒常的失敗は繰り返しても直らない
+			if (attempt === verifyMaxAttempts || !isRetryableImportError(error)) {
+				if (!skipped) {
+					const cleanupFailure = await deleteFromAllNamespaces(store, [target.wineId], options)
+					if (cleanupFailure !== null) mismatch += `（後始末の削除も失敗: ${cleanupFailure}）`
+				}
+				return fail(mismatch, error)
+			}
+		}
+		if (attempt < verifyMaxAttempts) await sleep(verifyDelayMs)
+	}
+
+	if (!skipped) {
+		const cleanupFailure = await deleteFromAllNamespaces(store, [target.wineId], options)
+		if (cleanupFailure !== null) mismatch += `（後始末の削除も失敗: ${cleanupFailure}）`
+	}
+	return fail(mismatch)
+}
+
+/** 4 namespace 全てから削除する。全て成功すれば null、失敗があればその内容（全 namespace を試みる）。 */
+async function deleteFromAllNamespaces(store: VectorStore, ids: readonly string[], options: ImportRetryOptions & {batchSize?: number}): Promise<string | null> {
+	const failures: string[] = []
+	for (const namespace of ALL_NAMESPACES) {
+		try {
+			for (const batch of chunk(ids, options.batchSize ?? IMPORT_BATCH_SIZE)) {
+				await withImportRetry(() => store.deleteMany(namespace, batch), options)
+			}
+		} catch (error) {
+			failures.push(`${namespace}: ${Error.isError(error) ? error.message : String(error)}`)
+		}
+	}
+	return failures.length === 0 ? null : failures.join(" / ")
+}
+
+export interface RollbackImportOptions extends ImportRetryOptions {
+	store: VectorStore
+	/** 取り消し元のレポート。その savedIds のうち vinica- 接頭辞のものだけを削除する。 */
+	sourceReport: ImportReport
+	/** 指定時は削除前と完了・失敗時のどちらでもレポート JSON を書き出す。 */
+	reportPath?: string
+	/** テスト用の差し替え口。既定は現在時刻（UTC ISO 8601）。 */
+	now?: () => string
+	/** namespace ごとのバッチ件数。既定 100（research D6）。 */
+	batchSize?: number
+	/** vinica- 接頭辞を持たず対象から外した ID ごとの警告（CLI の表示用）。 */
+	onWarning?: (rejectedId: string) => void
+	/** レポート書き出し後・削除開始前の通知（削除件数の提示用）。 */
+	onBeforeDelete?: (info: {targetIds: string[]; rejectedIds: string[]}) => void | Promise<void>
+}
+
+/**
+ * インポート分の取り消し（US4、research D7）。
+ * 元レポートの savedIds から vinica- 接頭辞の ID のみを 4 namespace 全てから
+ * バッチ削除する。接頭辞を持たない ID は警告して対象から外すため、レポートの
+ * 改変や誤指定でも通常利用の記録（UUID）は消えない。
+ * 契約どおり、削除前にレポートを書き出して件数を提示（onBeforeDelete）してから削除する。
+ * 途中失敗では失敗内容をレポートへ上書きして ImportRollbackError を投げる。
+ * 削除は冪等なため、同じ元レポートで再実行すれば残りが消える。
+ * レポートを失った場合の接頭辞走査による ID 再構成は手順（quickstart）として残し、
+ * コード化はしない（原則 V）。
+ */
+export async function rollbackImport(options: RollbackImportOptions): Promise<ImportReport> {
+	const {store, sourceReport} = options
+	const batchSize = options.batchSize ?? IMPORT_BATCH_SIZE
+	if (!Number.isInteger(batchSize) || batchSize < 1) throw new RangeError(`batchSize は 1 以上の整数でなければなりません: ${batchSize}`)
+
+	const targetIds: string[] = []
+	const rejectedIds: string[] = []
+	for (const id of sourceReport.savedIds) {
+		if (id.startsWith(IMPORT_ID_PREFIX)) {
+			if (!targetIds.includes(id)) targetIds.push(id)
+		} else if (!rejectedIds.includes(id)) {
+			rejectedIds.push(id)
+		}
+	}
+	for (const id of rejectedIds) options.onWarning?.(id)
+
+	const buildReport = (failure: string | null): ImportReport => ({
+		mode: "rollback",
+		executedAt: options.now?.() ?? Temporal.Now.instant().toString({smallestUnit: "millisecond"}),
+		inputSha256: sourceReport.inputSha256,
+		counts: {
+			input: sourceReport.savedIds.length,
+			targets: targetIds.length,
+			saved: 0,
+			skipped: rejectedIds.length,
+			repaired: 0,
+			excluded: 0,
+			errors: 0,
+		},
+		savedIds: [...targetIds],
+		skippedIds: [...rejectedIds],
+		repairedIds: [],
+		excluded: [],
+		errors: [],
+		unconvertedSummary: {aromaTotal: 0, aromaByWord: {}, fruitinessTotal: 0},
+		unconvertedByRecord: [],
+		inferredColors: [],
+		failure,
+	})
+
+	// 削除前にレポートを書き出す（契約）。書き出しに失敗したら削除しない
+	const report = buildReport(null)
+	if (options.reportPath !== undefined) await writeImportReport(options.reportPath, report)
+	await options.onBeforeDelete?.({targetIds: [...targetIds], rejectedIds: [...rejectedIds]})
+
+	try {
+		for (const namespace of ALL_NAMESPACES) {
+			for (const batch of chunk(targetIds, batchSize)) {
+				await withImportRetry(() => store.deleteMany(namespace, batch), options)
+			}
+		}
+	} catch (error) {
+		const failureReport = buildReport(Error.isError(error) ? error.message : String(error))
+		await writeFailureReport(options.reportPath, failureReport)
+		throw new ImportRollbackError(failureReport, error)
+	}
+
+	if (options.reportPath !== undefined) await writeImportReport(options.reportPath, report)
 	return report
 }
