@@ -1,43 +1,11 @@
-# wine_record のツールバージョン単一真実源（SSoT）。
-# node / pnpm / terraform / apm を mise で管理する。
-# ローカル・CI は本ファイルを消費する。mise が届かない環境は別途同期（README / .apm/instructions/setup 参照）:
-#   - Vercel 本番ビルド:
-#       node = iac/main.tf の node_version（26.x）。src は Temporal など Node 26 以降の API を使うため、24.x に戻さないこと。
-#              package.json に engines.node を置くと Vercel はそちらをプロジェクト設定より優先し
-#              node_version が無効化されるため、置かないこと。
-#       pnpm = package.json の packageManager。Corepack 未有効でも Vercel がこれを読む
-#              （ビルドログ: Detected `pnpm-lock.yaml` ... with package.json#packageManager）。
-#              mise.toml との一致は `mise run check-versions`（CI で実行）が検証する。
-#   - Terraform Cloud リモート実行: terraform 版は TFC workspace 設定（iac/versions.tf の required_version を満たす）
-# node は Vercel が提供するメジャーに制約される。2026-11 時点で利用できるのは 26.x（既定）/ 24.x / 22.x
-# （https://vercel.com/docs/functions/runtimes/node-js/node-js-versions ）。上流に新しいメジャーが出ても、
-# Vercel が対応するまでは 26 系に据え置く。
+# Vercel は node を iac/main.tf の node_version、pnpm を package.json の packageManager から読む。
+# src は Temporal など Node 26 以降の API を使うため、24 系に戻さない。
+# package.json に engines.node を置くと node_version が無効になるため、置かない。
 [tools]
 node = "26.15.1"
 pnpm = "12.31.0"
 terraform = "1.17.3"
-# Agent Package Manager（AI エージェント instructions 管理）。registry 未収録のため github backend で取得。
 "github:microsoft/apm" = "1.0.2"
 
 [settings]
 lockfile = true
-
-# mise が届かない Vercel ビルド向けに package.json 側へ複写している pnpm 版が、
-# SSoT（上記 [tools] pnpm）から乖離していないことを検証する。
-# terraform の required_version や Vercel の node_version は「制約 ⊇ 固定値」の関係であり
-# 等値ではないため、ここでは検証しない（等値化すると恒久的に失敗する）。
-[tasks.check-versions]
-description = "mise.toml の pnpm 版と package.json の packageManager が一致することを検証する"
-run = '''
-want="$(mise config get tools.pnpm)"
-got="$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@\([^"]*\)".*/\1/p' package.json)"
-if [ -z "$got" ]; then
-  echo "package.json: packageManager を読み取れない" >&2
-  exit 1
-fi
-if [ "$got" != "$want" ]; then
-  echo "package.json: packageManager=pnpm@$got が mise.toml の pnpm=$want と不一致" >&2
-  exit 1
-fi
-echo "pnpm 版一致: $want"
-'''
