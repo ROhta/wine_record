@@ -4,21 +4,12 @@ language: "ja-JP"
 tone_instructions: "指摘は具体的に。該当箇所・理由・可能なら修正案を含める。PR 本文の「## 見てほしいところ」を最優先で確認する。"
 
 reviews:
-  # 網羅重視モード。細かい指摘まで拾う（見落とし防止を優先）。
   profile: "assertive"
-  request_changes_workflow: false
-  high_level_summary: true
   poem: true
-  review_status: true
   auto_review:
-    enabled: true
-    # Draft PR はレビューしない。
-    drafts: false
-    # 依存更新 PR は CI の品質ゲートで担保するためレビュー対象外。
     ignore_usernames:
       - "dependabot[bot]"
 
-  # 生成物・ロックファイル・データはレビュー対象外。
   path_filters:
     - "!**/node_modules/**"
     - "!**/dist/**"
@@ -27,7 +18,6 @@ reviews:
     - "!apm.lock.yaml"
     - "!data/**"
 
-  # パス別のレビュー観点。
   path_instructions:
     - path: "src/**/*.ts"
       instructions: |
@@ -40,31 +30,12 @@ reviews:
       instructions: |
         - テスト名が仕様を表現しているか、境界値・異常系がカバーされているか確認する。
 
-  # 静的解析ツール連携（CodeRabbit 側で実行され、指摘がインラインコメントになる）。
   tools:
     eslint:
-      enabled: false # Vite+（Oxlint）へ移行済み。eslint.config.mjs は存在しない
-    actionlint:
-      enabled: true # .github/workflows/ の検証
-    gitleaks:
-      enabled: true # シークレット漏洩検知
-    checkov:
-      enabled: true # Terraform (iac/) のセキュリティスキャン
-    markdownlint:
-      enabled: true
-    yamllint:
-      enabled: true
+      enabled: false # Vite+（Oxlint）を使う
 
 knowledge_base:
   code_guidelines:
-    enabled: true
-    # リポジトリ固有指示の SoT は .apm/instructions/。
-    # 共通指示（pr-review / language 等）は apm-config/base 由来で、追跡対象の生成物
-    # .github/instructions/ にのみ実体があるため、両方を索引対象に含める。
     filePatterns:
       - ".apm/instructions/*.md"
       - ".github/instructions/*.md"
-
-chat:
-  # @coderabbitai へのメンションに自動応答する。
-  auto_reply: true
