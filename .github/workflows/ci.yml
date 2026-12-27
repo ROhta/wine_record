@@ -20,24 +20,12 @@ jobs:
     steps:
       # リポジトリポリシーによりアクションは commit SHA 固定が必須（sha_pinning_required）。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # node / pnpm を mise.toml（SSoT）から導入する（terraform / apm は CI 不要）。
-      # mise 本体の版は pnpm の aqua アセット解決に影響するため version をピンする。
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
-        with:
-          version: 2026.6.1
-          install_args: "node pnpm"
-      # mise.toml（SSoT）と package.json の pnpm 版が乖離していないことを検証する（依存導入前に fail fast）。
+      - uses: ROhta/apm-config/.github/actions/setup-node-pnpm@d9acfd6e44e473b4a84aab1bd569592bec21fe6b
+      # mise.toml（SSoT）と package.json の pnpm 版が乖離していないことを検証する。
       - run: mise run check-versions
-      # pnpm ストアをキャッシュする。
-      - name: Get pnpm store directory
-        run: echo "PNPM_STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.PNPM_STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-      - run: pnpm install --frozen-lockfile
+        env:
+          # mise run は既定で mise.toml の全ツールを導入する。この検証に不要な terraform / apm は入れない。
+          MISE_TASK_RUN_AUTO_INSTALL: "false"
       # ローカルの品質ゲートと同一コマンドを実行する（乖離防止）。
       # vp check = Oxfmt（format）+ Oxlint（lint）+ tsrs（型チェック）。
       - run: pnpm run check

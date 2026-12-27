@@ -42,9 +42,9 @@ importers:
       '@modelcontextprotocol/ext-apps':
         specifier: ^2.2.0
         version: 2.2.0(@modelcontextprotocol/client@2.6.0)(@modelcontextprotocol/core@2.6.0)(zod@4.6.7)
-      '@tsconfig/strictest':
-        specifier: ^2.0.9
-        version: 2.0.9
+      '@rohta/toolchain-config':
+        specifier: github:ROhta/apm-config#d9acfd6e44e473b4a84aab1bd569592bec21fe6b&path:/packages/toolchain-config
+        version: https://codeload.github.com/ROhta/apm-config/tar.gz/d9acfd6e44e473b4a84aab1bd569592bec21fe6b#path:/packages/toolchain-config
       '@types/express':
         specifier: ^5.0.6
         version: 5.0.6
@@ -388,6 +388,10 @@ packages:
 
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
+
+  '@rohta/toolchain-config@https://codeload.github.com/ROhta/apm-config/tar.gz/d9acfd6e44e473b4a84aab1bd569592bec21fe6b#path:/packages/toolchain-config':
+    resolution: {gitHosted: true, integrity: sha512-HbK+QFdw8TjRgFGawomF650ES2GKTBN65z9A6lYEojDmTCMPUyLL4xrxKBtuFk9JePDmNvqb/aXG+I11UAYskw==, path: /packages/toolchain-config, tarball: https://codeload.github.com/ROhta/apm-config/tar.gz/d9acfd6e44e473b4a84aab1bd569592bec21fe6b}
+    version: 1.0.0
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -1658,6 +1662,10 @@ snapshots:
   '@oxlint/plugins@1.99.0': {}
 
   '@polka/url@1.0.0-next.29': {}
+
+  '@rohta/toolchain-config@https://codeload.github.com/ROhta/apm-config/tar.gz/d9acfd6e44e473b4a84aab1bd569592bec21fe6b#path:/packages/toolchain-config':
+    dependencies:
+      '@tsconfig/strictest': 2.0.9
 
   '@standard-schema/spec@1.1.0': {}
 

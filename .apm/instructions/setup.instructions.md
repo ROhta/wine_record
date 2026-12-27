@@ -9,8 +9,7 @@ applyTo: "**/{mise.toml,package.json,tsconfig.json,vite.config.ts,.env.example,*
 
 ## 前提
 
-- ツールは [mise](https://mise.jdx.dev/) で管理する（`mise.toml` が SSoT: **node / pnpm / terraform / apm**）。パッケージマネージャは **pnpm**（npm ではない）。
-- mise はシェルで有効化（`mise activate`）するか、各コマンドを `mise exec -- <cmd>` で実行する。
+- ツールの導入とバージョン管理は toolchain ルール、lint・整形・型チェックは vite-plus ルールに従う（どちらも `ROhta/apm-config` から配信）。
 - 必要アカウント: [Upstash](https://upstash.com/)（Vector）、本番ホスティング [Vercel](https://vercel.com/)、Terraform バックエンド [HCP Terraform](https://cloud.hashicorp.com/)。
 
 ## ローカル起動
@@ -32,8 +31,6 @@ pnpm run check
 pnpm test
 pnpm run build
 ```
-
-`pre-commit` フック（Vite+ の `.vite-hooks/` + `vp staged`）がコミット時に `vp lint --fix` + `vp fmt` を自動適用する。format / lint / 型チェックは Vite+（`vp check`、設定は `vite.config.ts`）に一本化されている。
 
 ## インフラ（Terraform）
 
