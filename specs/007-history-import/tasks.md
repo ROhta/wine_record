@@ -84,14 +84,14 @@ Phase 3（probe と取り消し）→ Phase 4（CLI と仕上げ）→ Phase 5�
 
 ### テスト（★先行）
 
-- [ ] T008 [US1] [US3] [US4] `tests/unit/importRunner.test.ts` を新規作成する（quickstart 5）: フェイク VectorStore（`tests/fixtures/vectorStore.ts` の拡張または同等のフェイク）で、新規保存が overall → 観点別の順で現行保存形どおりに行われること（表現が空の観点はスキップ）、既存 ID がスキップされ上書きされないこと、overall のみ存在し観点が欠ける記録は欠けた観点だけ補完されること、途中失敗後の再実行で不足分だけが保存され合計が対象件数になること、同じ入力の再実行で新規保存 0 件になること、検証エラーが 1 件でもある計画を apply が拒否し書き込まないこと、namespace ごとに 100 件単位でバッチ分割されること、429 / 5xx がバックオフ付きでリトライされ恒常的失敗では即時停止してそこまでのレポートが書き出されること、レポートの内訳（新規保存 / スキップ / 観点補完 / 除外 / エラー）と保存 ID 一覧が正しいこと ★先行・失敗を確認
+- [x] T008 [US1] [US3] [US4] `tests/unit/importRunner.test.ts` を新規作成する（quickstart 5）: フェイク VectorStore（`tests/fixtures/vectorStore.ts` の拡張または同等のフェイク）で、新規保存が overall → 観点別の順で現行保存形どおりに行われること（表現が空の観点はスキップ）、既存 ID がスキップされ上書きされないこと、overall のみ存在し観点が欠ける記録は欠けた観点だけ補完されること、途中失敗後の再実行で不足分だけが保存され合計が対象件数になること、同じ入力の再実行で新規保存 0 件になること、検証エラーが 1 件でもある計画を apply が拒否し書き込まないこと、namespace ごとに 100 件単位でバッチ分割されること、429 / 5xx がバックオフ付きでリトライされ恒常的失敗では即時停止してそこまでのレポートが書き出されること、レポートの内訳（新規保存 / スキップ / 観点補完 / 除外 / エラー）と保存 ID 一覧が正しいこと ★先行・失敗を確認
 
 ### 実装
 
-- [ ] T009 `src/storage/vectorStore.ts` にバッチ upsert とバッチ削除を追加する（Phase 3 の取り消しでも使う）。既存の単件 upsert / fetch / query / scan のセマンティクスは変えない
-- [ ] T010 `src/import/report.ts` を新規作成する: レポート型（data-model.md の `ImportReport`。mode / executedAt / inputSha256 / counts / savedIds / skippedIds / excluded / errors / unconvertedSummary / unconvertedByRecord / inferredColors）と JSON 書き出し。認証情報をレポートに含めない（FR-010）
-- [ ] T011 [US1] [US3] [US4] `src/import/importRunner.ts` に apply 実行を実装する: 書き込み前の overall fetch による既存判定、既存 ID のスキップ、観点欠けの補完、新規分の namespace ごと 100 件単位バッチ upsert、429 / 5xx の指数バックオフ、恒常的失敗での即時停止とレポート書き出し、検証エラーありの計画の拒否。保存形は既存の `recordMapping` を再利用し、メタデータにインポート由来のキーを追加しない（由来判別は `vinica-` 接頭辞）
-- [ ] T012 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。既存テストに回帰がないこと（quickstart 7）
+- [x] T009 `src/storage/vectorStore.ts` にバッチ upsert とバッチ削除を追加する（Phase 3 の取り消しでも使う）。既存の単件 upsert / fetch / query / scan のセマンティクスは変えない
+- [x] T010 `src/import/report.ts` を新規作成する: レポート型（data-model.md の `ImportReport`。mode / executedAt / inputSha256 / counts / savedIds / skippedIds / excluded / errors / unconvertedSummary / unconvertedByRecord / inferredColors）と JSON 書き出し。認証情報をレポートに含めない（FR-010）
+- [x] T011 [US1] [US3] [US4] `src/import/importRunner.ts` に apply 実行を実装する: 書き込み前の overall fetch による既存判定、既存 ID のスキップ、観点欠けの補完、新規分の namespace ごと 100 件単位バッチ upsert、429 / 5xx の指数バックオフ、恒常的失敗での即時停止とレポート書き出し、検証エラーありの計画の拒否。保存形は既存の `recordMapping` を再利用し、メタデータにインポート由来のキーを追加しない（由来判別は `vinica-` 接頭辞）
+- [x] T012 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。既存テストに回帰がないこと（quickstart 7）
 
 **チェックポイント**: Phase 2 完了 = 計画を冪等に保存でき、再実行・再開・既存記録保護がフェイクで検証済み
 
