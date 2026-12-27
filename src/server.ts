@@ -17,8 +17,10 @@ import {EXPRESSION_CATEGORIES, JSA_TAXONOMY} from "./domain/taxonomy.js"
 import {WINE_STYLE_LABELS} from "./domain/wineRecord.js"
 import {SEARCH_AXES} from "./search/searchQuery.js"
 import {createSearchWines, type SearchResult} from "./search/searchWines.js"
+import {createBlobImageStore} from "./storage/imageStore.js"
 import {createVectorStore} from "./storage/vectorStore.js"
 import {getJsaTaxonomy, type GetJsaTaxonomyResult} from "./tools/getJsaTaxonomy.js"
+import {createGetUploadUrl, type GetUploadUrlResult} from "./tools/getUploadUrl.js"
 import {createRecordWine, type RecordWineResult} from "./tools/recordWine.js"
 
 export interface McpServerDeps {
@@ -26,6 +28,7 @@ export interface McpServerDeps {
 	previewRecord: (input: unknown) => ValidationResult
 	getJsaTaxonomy: (input: unknown) => GetJsaTaxonomyResult
 	searchWines: (input: unknown) => Promise<SearchResult>
+	getUploadUrl: (input: unknown) => Promise<GetUploadUrlResult>
 }
 
 export interface AuthGate {
@@ -238,6 +241,33 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 			})),
 	)
 
+	server.registerTool(
+		"get_upload_url",
+		{
+			title: "ラベル画像のアップロード用署名 URL を発行する",
+			description:
+				"ラベル画像を直接アップロードするための短命（5 分・1 回のみ有効）署名 URL を発行する。" +
+				"シェルを持つエージェント向け。手順: (1) 画像の sha256 を計算する（例: shasum -a 256 label.jpg）。" +
+				"(2) contentType（image/jpeg / image/png / image/webp）・sha256（64 桁小文字 hex）・sizeBytes（5 MiB 以下）で本ツールを呼ぶ。" +
+				'(3) 返された uploadUrl へ PUT する（例: curl -X PUT -H "Content-Type: image/jpeg" --data-binary @label.jpg "<uploadUrl>"）。' +
+				"(4) 返された imageUrl を record_wine の imageUrl に入れて記録する。" +
+				"alreadyUploaded が true の場合は同一画像が保存済みなので PUT を省略して imageUrl をそのまま使う。" +
+				"圧縮推奨: 長辺 1600px 程度。サイズ超過・形式不一致・期限切れの PUT は拒否される。",
+			inputSchema: {
+				contentType: z.string().optional().describe("image/jpeg / image/png / image/webp（必須）"),
+				sha256: z.string().optional().describe("画像バイト列の sha256（64 桁小文字 hex・必須）"),
+				sizeBytes: z.number().optional().describe("画像サイズ（バイト・1 以上 5 MiB 以下・必須）"),
+			},
+		},
+		async args =>
+			respond(await deps.getUploadUrl(args), grant => {
+				const lines = grant.alreadyUploaded
+					? [`同一画像は保存済みです。PUT を省略して imageUrl を記録に使ってください。`, `imageUrl: ${grant.imageUrl}`]
+					: [`uploadUrl へ 5 分以内に 1 回だけ PUT してください（Content-Type: ${grant.contentType}、上限 ${grant.maxSizeBytes} バイト）。`, `uploadUrl: ${grant.uploadUrl}`, `expiresAt: ${grant.expiresAt}`, `アップロード後は imageUrl を record_wine に入れてください: ${grant.imageUrl}`]
+				return {lines, data: {...grant}}
+			}),
+	)
+
 	return server
 }
 
@@ -316,12 +346,14 @@ export function createApp(resolveContext: () => ServerContext): Express {
 function buildContext(config: Config): ServerContext {
 	const store = createVectorStore(config)
 	const common = {taxonomy: JSA_TAXONOMY, allowedImageBaseUrl: config.imageBaseUrl}
+	const imageStore = config.blobEnabled ? createBlobImageStore() : null
 	return {
 		deps: {
 			recordWine: createRecordWine({...common, store, generateId: randomUUID, now: () => Temporal.Now.instant().toString({smallestUnit: "millisecond"})}),
 			previewRecord: input => validateRecordInput(input, common.taxonomy, common.allowedImageBaseUrl),
 			getJsaTaxonomy: input => getJsaTaxonomy(input, JSA_TAXONOMY),
 			searchWines: createSearchWines({store}),
+			getUploadUrl: createGetUploadUrl({imageStore, imageBaseUrl: config.imageBaseUrl}),
 		},
 		auth: config.auth && {verify: createOAuthVerifier(config.auth), ...config.auth},
 		// Upstash の Free プランは無操作が続くと休止し、デプロイも失敗する。存在しない id の読み取りで活動扱いにする
