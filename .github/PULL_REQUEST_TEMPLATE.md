@@ -4,10 +4,11 @@
 
 ## 確認済み項目
 
-- [ ] typecheck / lint / format:check
+- [ ] lint / 整形 / 型チェック
 - [ ] test
 - [ ] build
 - [ ] 実機動作（必要な場合）
+- [ ] `release.yml` に対応するラベルの付与
 
 ## 見てほしいところ
 
