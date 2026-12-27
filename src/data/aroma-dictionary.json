@@ -1,0 +1,305 @@
+{
+	"_comment": "香り自由記述（vinica 語彙 75 語）→ JSA 香り語彙の変換辞書（spec 006 FR-006）。正本は specs/006-record-columns/contracts/conversion-tables.md。null は当該 color で変換なし（未変換一覧へ回る）。",
+	"entries": {
+		"Wooden barrels": {
+			"white": "木樽からのニュアンス",
+			"red": "木樽からのニュアンス"
+		},
+		"Grapefruit": {
+			"white": "柑橘類",
+			"red": null
+		},
+		"White flowers": {
+			"white": "アカシア",
+			"red": null
+		},
+		"Blackberry": {
+			"white": null,
+			"red": "ブラックベリー"
+		},
+		"Blackcurrant": {
+			"white": null,
+			"red": "カシス"
+		},
+		"Rose": {
+			"white": "白バラ",
+			"red": "バラ"
+		},
+		"Lemon": {
+			"white": "柑橘類",
+			"red": null
+		},
+		"Orange": {
+			"white": "柑橘類",
+			"red": null
+		},
+		"Blueberry": {
+			"white": null,
+			"red": "ブルーベリー"
+		},
+		"Raspberry": {
+			"white": null,
+			"red": "ラズベリー"
+		},
+		"Violet": {
+			"white": null,
+			"red": "すみれ"
+		},
+		"Lime": {
+			"white": "柑橘類",
+			"red": null
+		},
+		"Pear": {
+			"white": "洋ナシ",
+			"red": null
+		},
+		"Strawberry": {
+			"white": null,
+			"red": "イチゴ"
+		},
+		"Green apple": {
+			"white": "青リンゴ",
+			"red": null
+		},
+		"Vanilla": {
+			"white": "ヴァニラ",
+			"red": "ヴァニラ"
+		},
+		"Apple": {
+			"white": "リンゴ",
+			"red": null
+		},
+		"Black cherry": {
+			"white": null,
+			"red": "ブラックチェリー"
+		},
+		"White peach": {
+			"white": "白桃",
+			"red": null
+		},
+		"Chocolate": {
+			"white": null,
+			"red": "カカオ"
+		},
+		"Hay": {
+			"white": null,
+			"red": "ドライハーブ"
+		},
+		"Raisins": {
+			"white": null,
+			"red": "干しプラム"
+		},
+		"Coffee": {
+			"white": null,
+			"red": "コーヒー"
+		},
+		"Cinnamon": {
+			"white": "シナモン",
+			"red": "シナモン"
+		},
+		"Prune": {
+			"white": null,
+			"red": "干しプラム"
+		},
+		"Leaf mold": {
+			"white": null,
+			"red": "腐葉土"
+		},
+		"Black tea": {
+			"white": null,
+			"red": "紅茶"
+		},
+		"Yellow flowers": {
+			"white": "キンモクセイ",
+			"red": null
+		},
+		"Toast": {
+			"white": "トースト",
+			"red": "ロースト"
+		},
+		"Cedar": {
+			"white": "香木",
+			"red": "杉"
+		},
+		"Yellow peach": {
+			"white": "白桃",
+			"red": null
+		},
+		"Quince": {
+			"white": "花梨",
+			"red": null
+		},
+		"Strawberry jam": {
+			"white": null,
+			"red": "イチゴ"
+		},
+		"Muscat": {
+			"white": "マスカット",
+			"red": null
+		},
+		"Apricot": {
+			"white": "アプリコット",
+			"red": null
+		},
+		"Mint": {
+			"white": "ミント",
+			"red": "メントール"
+		},
+		"Black pepper": {
+			"white": null,
+			"red": "黒胡椒"
+		},
+		"Cloves": {
+			"white": "丁子",
+			"red": "丁子"
+		},
+		"Black olives": {
+			"white": null,
+			"red": "黒オリーブ"
+		},
+		"Honey": {
+			"white": "ハチミツ",
+			"red": null
+		},
+		"Alcohol": {
+			"white": null,
+			"red": null
+		},
+		"Thyme": {
+			"white": null,
+			"red": "ドライハーブ"
+		},
+		"Passion fruit": {
+			"white": "パッションフルーツ",
+			"red": null
+		},
+		"Yeast": {
+			"white": "パン・ドゥ・ミ",
+			"red": null
+		},
+		"Dried flower": {
+			"white": null,
+			"red": null
+		},
+		"Almond": {
+			"white": "アーモンド",
+			"red": null
+		},
+		"Leather": {
+			"white": null,
+			"red": "なめし皮"
+		},
+		"Mushroom": {
+			"white": null,
+			"red": "キノコ"
+		},
+		"Lychee": {
+			"white": "ライチ",
+			"red": null
+		},
+		"Musk": {
+			"white": "麝香",
+			"red": null
+		},
+		"Butter": {
+			"white": "バター",
+			"red": null
+		},
+		"Raw meat": {
+			"white": null,
+			"red": "生肉"
+		},
+		"Green pepper": {
+			"white": null,
+			"red": "赤ピーマン"
+		},
+		"Compote": {
+			"white": null,
+			"red": null
+		},
+		"Candle": {
+			"white": "花の蜜",
+			"red": null
+		},
+		"Anise": {
+			"white": "アニス",
+			"red": "甘草"
+		},
+		"Tobacco leaves": {
+			"white": "タバコ",
+			"red": "タバコ"
+		},
+		"Saffron": {
+			"white": null,
+			"red": null
+		},
+		"Cassis buds": {
+			"white": null,
+			"red": null
+		},
+		"Pineapple": {
+			"white": "パイナップル",
+			"red": null
+		},
+		"Sanzashi": {
+			"white": null,
+			"red": null
+		},
+		"Bacon": {
+			"white": null,
+			"red": "乾いた肉"
+		},
+		"White pepper": {
+			"white": "白胡椒",
+			"red": "黒胡椒"
+		},
+		"Rosemary": {
+			"white": null,
+			"red": "ドライハーブ"
+		},
+		"Dried apricot": {
+			"white": "アプリコット",
+			"red": "乾燥イチジク"
+		},
+		"Cantaloupe": {
+			"white": "メロン",
+			"red": null
+		},
+		"Iron": {
+			"white": null,
+			"red": null
+		},
+		"Yoghurt": {
+			"white": null,
+			"red": null
+		},
+		"Licorice": {
+			"white": "アニス",
+			"red": "甘草"
+		},
+		"Coconut milk": {
+			"white": "木樽からのニュアンス",
+			"red": null
+		},
+		"White tea": {
+			"white": null,
+			"red": null
+		},
+		"Green asparagus": {
+			"white": null,
+			"red": null
+		},
+		"Ink": {
+			"white": null,
+			"red": null
+		},
+		"Gum": {
+			"white": "樹脂",
+			"red": "樹脂"
+		},
+		"Banana": {
+			"white": "バナナ",
+			"red": null
+		}
+	}
+}

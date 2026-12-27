@@ -1,7 +1,7 @@
 import type {ExpressionTaxonomy, ExpressionCategory, WineColor} from "./taxonomy.js"
 import {EXPRESSION_CATEGORIES, parseWineColor} from "./taxonomy.js"
 import type {RegionPath} from "./region.js"
-import type {Vintage} from "./wineRecord.js"
+import type {GrapeVariety, Vintage, WineStyle} from "./wineRecord.js"
 import {normalizeVintage} from "./vintage.js"
 import {normalizeRegion, cleanOptionalString, asRecord} from "./region.js"
 
@@ -24,6 +24,19 @@ export interface ValidatedRecord {
 	aromaTerms: string[]
 	tasteTerms: string[]
 	imageUrl: string | null
+	// spec 006 拡張フィールド（Phase 1 は型のみ。検証・変換の配線は Phase 2 で、
+	// それまでは常に未入力の既定値になる）
+	style: WineStyle | null
+	grapeVarieties: GrapeVariety[]
+	rating: number | null
+	alcoholPercent: number | null
+	drankAt: string | null
+	purchasedAt: string | null
+	drankPlace: string | null
+	impression: string | null
+	memo: string | null
+	nameAlt: string | null
+	producerAlt: string | null
 }
 
 export type ValidationResult = {ok: true; value: ValidatedRecord} | {ok: false; errors: FieldError[]}
@@ -136,6 +149,17 @@ export function validateRecordInput(input: unknown, taxonomy: ExpressionTaxonomy
 			aromaTerms: terms.aroma,
 			tasteTerms: terms.taste,
 			imageUrl,
+			style: null,
+			grapeVarieties: [],
+			rating: null,
+			alcoholPercent: null,
+			drankAt: null,
+			purchasedAt: null,
+			drankPlace: null,
+			impression: null,
+			memo: null,
+			nameAlt: null,
+			producerAlt: null,
 		},
 	}
 }
