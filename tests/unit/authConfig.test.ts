@@ -46,6 +46,6 @@ describe("loadConfig - 認可サーバー設定（認証 ON/OFF/設定ミス）"
 
 	it("audience のみ設定は throw し、欠落フィールド名 OAUTH_ISSUER_BASE_URL を含む", () => {
 		const env = {...baseEnv, OAUTH_AUDIENCE: "https://wine-record-rohta.vercel.app/mcp"}
-		expect(() => loadConfig(env)).toThrowError(/OAUTH_ISSUER_BASE_URL/)
+		expect(() => loadConfig(env)).toThrow(/OAUTH_ISSUER_BASE_URL/)
 	})
 })

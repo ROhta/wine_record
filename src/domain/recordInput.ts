@@ -50,16 +50,12 @@ export type ValidationResult = {ok: true; value: ValidatedRecord; unconverted: U
 
 /** ある色・カテゴリで許可される全用語の集合（サブカテゴリ横断）。 */
 function collectAllowedTerms(taxonomy: ExpressionTaxonomy, color: WineColor, category: ExpressionCategory): Set<string> {
-	const set = new Set<string>()
-	for (const sub of taxonomy[color][category]) {
-		for (const term of sub.terms) set.add(term)
-	}
-	return set
+	return new Set(taxonomy[color][category].values().flatMap(sub => sub.terms))
 }
 
 function asStringArray(v: unknown): string[] {
 	if (!Array.isArray(v)) return []
-	return v.filter((x): x is string => typeof x === "string")
+	return v.filter(x => typeof x === "string")
 }
 
 /** 未入力として扱う値か（null / undefined / 空文字列）。 */
@@ -88,13 +84,15 @@ function isAllowedImageUrl(rawUrl: string, allowedBaseUrl: string): boolean {
 	return urlPath.startsWith(basePath)
 }
 
-/** YYYY-MM-DD 形式かつ実在する日付か（うるう年含め Date の往復で判定）。 */
+/** YYYY-MM-DD 形式かつ実在する日付か（時刻付きなど PlainDate が受け付ける他の書式は正規表現で除く）。 */
 function isRealDateString(v: string): boolean {
-	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v)
-	if (m === null) return false
-	const [, y, mo, d] = m
-	const date = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d)))
-	return date.getUTCFullYear() === Number(y) && date.getUTCMonth() === Number(mo) - 1 && date.getUTCDate() === Number(d)
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+	try {
+		Temporal.PlainDate.from(v)
+		return true
+	} catch {
+		return false
+	}
 }
 
 /** 拡張項目の日付フィールドを検証する。不正ならエラーを積んで null を返す。 */
@@ -253,7 +251,7 @@ export function validateRecordInput(input: unknown, taxonomy: ExpressionTaxonomy
 	} catch (e) {
 		errors.push({
 			field: "vintage",
-			message: e instanceof Error ? e.message : "不正なヴィンテージです",
+			message: Error.isError(e) ? e.message : "不正なヴィンテージです",
 		})
 	}
 

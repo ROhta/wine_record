@@ -49,7 +49,7 @@ export const AROMA_DICTIONARY: AromaDictionary = parseAromaDictionary(rawDiction
 const NORMALIZED_ENTRIES: ReadonlyMap<string, AromaDictionaryEntry> = new Map(Object.entries(AROMA_DICTIONARY.entries).map(([word, entry]) => [normalizeWord(word), entry]))
 
 function normalizeWord(word: string): string {
-	return word.trim().replace(/\s+/g, " ").toLowerCase()
+	return word.trim().replaceAll(/\s+/g, " ").toLowerCase()
 }
 
 /**

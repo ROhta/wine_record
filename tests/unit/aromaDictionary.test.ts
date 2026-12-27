@@ -92,7 +92,7 @@ const EXPECTED: readonly (readonly [string, string | null, string | null])[] = [
 
 describe("香り自由記述 → JSA 香り語彙（spec 006 T002 / FR-006）", () => {
 	it("辞書は contracts の 75 語ちょうどを持つ", () => {
-		expect(Object.keys(AROMA_DICTIONARY.entries).sort()).toEqual(EXPECTED.map(([word]) => word).sort())
+		expect(Object.keys(AROMA_DICTIONARY.entries).toSorted()).toEqual(EXPECTED.map(([word]) => word).toSorted())
 	})
 
 	it("75 語 × 白/赤の変換先が contracts の辞書表どおりである", () => {

@@ -7,5 +7,5 @@ import type {z} from "zod"
  * メッセージの接頭辞（「環境変数が…」等）は呼び出し側ごとの別の決定なので、ここでは付けない。
  */
 export function zodFieldNames(error: z.ZodError): string[] {
-	return [...new Set(error.issues.map(i => i.path.map(String).join(".")))].sort()
+	return new Set(error.issues.map(i => i.path.map(String).join("."))).values().toArray().toSorted()
 }

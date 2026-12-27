@@ -13,8 +13,11 @@ type AspectNamespace = Exclude<Namespace, "overall">
  * 評価・アルコール度数・日付は意味的近さにならないため含めない。
  */
 export function buildOverallText(r: WineRecord): string {
-	const parts: (string | null)[] = [r.name, r.nameAlt, r.producer, r.producerAlt, ...regionToParts(r.region), r.style === null ? null : WINE_STYLE_LABELS[r.style], ...r.grapeVarieties.flatMap(v => [v.nameEn, v.nameJa]), r.drankPlace, r.impression, r.memo, ...r.appearanceTerms, ...r.aromaTerms, ...r.tasteTerms]
-	return parts.filter((x): x is string => typeof x === "string" && x.trim() !== "").join(" ")
+	const parts = [r.name, r.nameAlt, r.producer, r.producerAlt, ...regionToParts(r.region), r.style === null ? null : WINE_STYLE_LABELS[r.style], ...r.grapeVarieties.flatMap(v => [v.nameEn, v.nameJa]), r.drankPlace, r.impression, r.memo, ...r.appearanceTerms, ...r.aromaTerms, ...r.tasteTerms]
+	return parts
+		.filter(x => x !== null)
+		.filter(x => x.trim() !== "")
+		.join(" ")
 }
 
 /**

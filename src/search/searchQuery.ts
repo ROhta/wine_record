@@ -135,7 +135,7 @@ export function validateSearchQuery(input: unknown): SearchQueryResult {
 	try {
 		vintage = normalizeVintage(obj["vintage"])
 	} catch (e) {
-		errors.push({field: "vintage", message: e instanceof Error ? e.message : "不正なヴィンテージです"})
+		errors.push({field: "vintage", message: Error.isError(e) ? e.message : "不正なヴィンテージです"})
 	}
 
 	const color = resolveColor(obj["color"], errors)

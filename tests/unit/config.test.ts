@@ -46,7 +46,7 @@ describe("loadConfig", () => {
 
 	it("必須キー欠落で throw し、メッセージに欠落フィールド名を含む", () => {
 		const env: Record<string, string | undefined> = {...validEnv, UPSTASH_VECTOR_REST_TOKEN: undefined}
-		expect(() => loadConfig(env)).toThrowError(/UPSTASH_VECTOR_REST_TOKEN/)
+		expect(() => loadConfig(env)).toThrow(/UPSTASH_VECTOR_REST_TOKEN/)
 	})
 
 	it("不正値で throw するが、メッセージに値（秘匿情報）を漏らさない", () => {

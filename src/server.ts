@@ -190,7 +190,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 			}
 			const p = result.preview
 			const region = regionToParts(p.region).join(" > ") || "—"
-			const varieties = p.grapeVarieties.map(v => [v.nameEn, v.nameJa].filter((x): x is string => x !== null).join(" / ")).join(", ")
+			const varieties = p.grapeVarieties.map(v => [v.nameEn, v.nameJa].filter(x => x !== null).join(" / ")).join(", ")
 			const lines = [
 				"以下の内容で保存します。誤りがあれば修正を指示してください。承認する場合のみ record_wine を呼びます。",
 				`名前: ${p.name}${p.nameAlt !== null ? `（別表記: ${p.nameAlt}）` : ""}`,
@@ -306,7 +306,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 					}),
 					it.overallScore === undefined ? null : `全体 ${it.overallScore.toFixed(3)}`,
 				]
-					.filter((x): x is string => x !== null)
+					.filter(x => x !== null)
 					.join("・")
 				return `${head} — スコア ${it.score.toFixed(3)}${breakdown !== "" ? `（${breakdown}）` : ""}`
 			})
@@ -469,7 +469,7 @@ function buildDeps(config: Config, store: VectorStore): McpServerDeps {
 		store,
 		allowedImageBaseUrl: config.r2.publicBaseUrl,
 		generateId: () => randomUUID(),
-		now: () => new Date().toISOString(),
+		now: () => Temporal.Now.instant().toString({smallestUnit: "millisecond"}),
 	})
 	const previewRecord = createPreviewRecord({
 		taxonomy,
@@ -502,7 +502,12 @@ function buildKeepalive(config: Config, store: VectorStore): KeepaliveGate | nul
 	if (!config.cronSecret) return null
 	// 存在しない id の fetch は空を返すだけの読み取り。Upstash の REQUESTS に 1 件計上され活動扱いになる想定
 	// （本番の cron 実行後に REQUESTS の増加で確認する。増えなければ range/query に切り替える）。
-	return {secret: config.cronSecret, ping: () => store.fetch("overall", ["keepalive"]).then(() => undefined)}
+	return {
+		secret: config.cronSecret,
+		ping: async () => {
+			await store.fetch("overall", ["keepalive"])
+		},
+	}
 }
 
 /**
@@ -524,6 +529,6 @@ export function start(): void {
 }
 
 // 直接実行された場合のみ起動（`vpx --watch src/server.ts` / `node dist/server.js`）
-if (process.argv[1] !== undefined && import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.main) {
 	start()
 }

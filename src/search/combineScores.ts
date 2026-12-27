@@ -53,5 +53,5 @@ export function combineScores(candidates: AspectScoreInput[], queriedAspects: re
 		if (overallWeight !== undefined && c.overallScore !== undefined) result.overallScore = roundScore(c.overallScore)
 		return result
 	})
-	return results.sort((a, b) => b.score - a.score || (a.wineId < b.wineId ? -1 : a.wineId > b.wineId ? 1 : 0))
+	return results.toSorted((a, b) => b.score - a.score || (a.wineId < b.wineId ? -1 : a.wineId > b.wineId ? 1 : 0))
 }

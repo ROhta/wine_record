@@ -39,7 +39,7 @@ function extractScopes(payload: AuthResult["payload"] | undefined): string[] {
 	const scope = payload?.["scope"]
 	if (typeof scope === "string") return scope.split(" ").filter(Boolean)
 	const permissions = payload?.["permissions"]
-	if (Array.isArray(permissions)) return permissions.filter((p): p is string => typeof p === "string")
+	if (Array.isArray(permissions)) return permissions.filter(p => typeof p === "string")
 	return []
 }
 
@@ -53,20 +53,20 @@ function extractScopes(payload: AuthResult["payload"] | undefined): string[] {
 export function createVerifierFromMiddleware(middleware: RequestHandler): TokenVerifier {
 	return {
 		verify(req) {
-			return new Promise<TokenVerifyResult>(resolve => {
-				// 検証ミドルウェアは検証経路で res に書き込まない（成否いずれも next を呼ぶ）。
-				const res = {} as unknown as Response
-				const done = (err?: unknown): void => {
-					if (err !== undefined && err !== null) {
-						resolve({ok: false, reason: req.headers.authorization === undefined ? "missing" : "invalid"})
-						return
-					}
-					const payload = (req as Request & {auth?: AuthResult}).auth?.payload
-					resolve({ok: true, subject: typeof payload?.sub === "string" ? payload.sub : "", scopes: extractScopes(payload)})
+			const {promise, resolve} = Promise.withResolvers<TokenVerifyResult>()
+			// 検証ミドルウェアは検証経路で res に書き込まない（成否いずれも next を呼ぶ）。
+			const res = {} as unknown as Response
+			const done = (err?: unknown): void => {
+				if (err !== undefined && err !== null) {
+					resolve({ok: false, reason: req.headers.authorization === undefined ? "missing" : "invalid"})
+					return
 				}
-				const ret: unknown = middleware(req, res, done)
-				if (ret instanceof Promise) ret.catch(() => resolve({ok: false, reason: "invalid"}))
-			})
+				const payload = (req as Request & {auth?: AuthResult}).auth?.payload
+				resolve({ok: true, subject: typeof payload?.sub === "string" ? payload.sub : "", scopes: extractScopes(payload)})
+			}
+			// 同期 throw と reject のどちらも「無効」に倒す。
+			Promise.try(() => middleware(req, res, done)).catch(() => resolve({ok: false, reason: "invalid"}))
+			return promise
 		},
 	}
 }

@@ -36,8 +36,8 @@ describe("preview_record 契約", () => {
 		expect(sc.preview.vintage).toBe(2020)
 		expect(sc.preview.region.country).toBe("フランス")
 		// spec 006 Phase 2（T012）: preview の公開形に拡張フィールド 11 項目を含む
-		expect(Object.keys(sc.preview).sort()).toEqual(
-			["name", "color", "producer", "region", "vintage", "importer", "store", "appearanceTerms", "aromaTerms", "tasteTerms", "imageUrl", "style", "grapeVarieties", "rating", "alcoholPercent", "drankAt", "purchasedAt", "drankPlace", "impression", "memo", "nameAlt", "producerAlt"].sort(),
+		expect(Object.keys(sc.preview).toSorted()).toEqual(
+			["name", "color", "producer", "region", "vintage", "importer", "store", "appearanceTerms", "aromaTerms", "tasteTerms", "imageUrl", "style", "grapeVarieties", "rating", "alcoholPercent", "drankAt", "purchasedAt", "drankPlace", "impression", "memo", "nameAlt", "producerAlt"].toSorted(),
 		)
 		expect(upserts).toHaveLength(0) // 読み取り専用＝副作用なし
 	})
@@ -105,7 +105,7 @@ describe("preview_record 拡張契約（spec 006）", () => {
 		const res = await client.callTool({name: "record_wine", arguments: extendedArgs})
 		expect(res.isError).toBeFalsy()
 		const sc = res.structuredContent as Record<string, unknown>
-		expect(Object.keys(sc).sort()).toEqual(["recordedAt", "wineId"])
+		expect(Object.keys(sc).toSorted()).toEqual(["recordedAt", "wineId"])
 
 		const overall = upserts.find(u => u.namespace === "overall")
 		expect(overall).toBeDefined()

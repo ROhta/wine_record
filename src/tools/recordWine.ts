@@ -40,7 +40,7 @@ export function createRecordWine(deps: RecordWineDeps) {
 				try {
 					await deps.store.upsert(namespace, item)
 				} catch (e) {
-					console.warn(`観点別 namespace への upsert に失敗しました (namespace=${namespace}): ${e instanceof Error ? e.message : String(e)}`)
+					console.warn(`観点別 namespace への upsert に失敗しました (namespace=${namespace}): ${Error.isError(e) ? e.message : String(e)}`)
 				}
 			}),
 		)

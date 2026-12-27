@@ -167,7 +167,7 @@ describe("posts 写像表の完備（T024）", () => {
 			メモ: "memo",
 		}
 		expect(POSTS_COLUMNS).toHaveLength(35)
-		expect(Object.keys(mapping).sort()).toEqual([...POSTS_COLUMNS].sort())
+		expect(Object.keys(mapping).toSorted()).toEqual(POSTS_COLUMNS.toSorted())
 	})
 
 	it("ツール契約に recordedAt 入力を開いていない（検証結果に recordedAt が現れない）", () => {
@@ -207,7 +207,7 @@ describe("実データ値域の受理（T023）", () => {
 		const axisColumns = {volume: "ボリューム", sweetness: "甘み", fruitiness: "果実味", astringency: "渋み", acidity: "酸味"} as const
 		for (const axis of TASTE_STAGE_AXES) {
 			// 実データの値域が実装の値域（5 段階 + 不明）と一致すること
-			expect([...VINICA_STAGE_LABELS[axis]].sort()).toEqual([...STAGE_LABELS[axis], UNKNOWN_STAGE_LABEL].sort())
+			expect([...VINICA_STAGE_LABELS[axis]].toSorted()).toEqual([...STAGE_LABELS[axis], UNKNOWN_STAGE_LABEL].toSorted())
 			for (const label of VINICA_STAGE_LABELS[axis]) {
 				for (const styleLabel of ["赤ワイン", "白ワイン"]) {
 					const {value, unconverted} = validateRow({...BASE_ROW, スタイル: styleLabel, [axisColumns[axis]]: label})

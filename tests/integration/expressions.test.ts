@@ -54,15 +54,11 @@ describe("US2 表現選択の記録反映（観点別 namespace）", () => {
 			query: () => Promise.resolve([]),
 			scan: () => Promise.resolve([]),
 		}
-		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
-		try {
-			const recordWine = createRecordWine(makeRecordWineDeps(store))
-			const r = await recordWine({name: "Chablis", color: "white", aromaTerms: ["閉じている"]})
-			expect(r.ok).toBe(true) // overall が書けたので記録は成立
-			expect(written).toEqual(["overall"])
-			expect(warn).toHaveBeenCalled() // 失敗は警告する（silent failure にしない）
-		} finally {
-			warn.mockRestore()
-		}
+		using warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+		const recordWine = createRecordWine(makeRecordWineDeps(store))
+		const r = await recordWine({name: "Chablis", color: "white", aromaTerms: ["閉じている"]})
+		expect(r.ok).toBe(true) // overall が書けたので記録は成立
+		expect(written).toEqual(["overall"])
+		expect(warn).toHaveBeenCalled() // 失敗は警告する（silent failure にしない）
 	})
 })

@@ -1,4 +1,4 @@
-import {EXPRESSION_CATEGORIES, type ExpressionCategory, type WineColor} from "../domain/taxonomy.js"
+import {EXPRESSION_CATEGORIES, parseWineColor, type ExpressionCategory, type WineColor} from "../domain/taxonomy.js"
 import type {RegionPath} from "../domain/region.js"
 import {parseWineStyle, type GrapeVariety, type Vintage, type WineStyle} from "../domain/wineRecord.js"
 import type {FieldError} from "../domain/recordInput.js"
@@ -49,8 +49,7 @@ function str(v: unknown): string | null {
 }
 
 function colorFromMeta(m: Metadata): WineColor | null {
-	const c = m["color"]
-	return c === "white" || c === "red" ? (c as WineColor) : null
+	return parseWineColor(m["color"])
 }
 
 function vintageFromMeta(m: Metadata): Vintage {
@@ -121,7 +120,7 @@ function matchesStructural(m: Metadata, q: SearchQuery): boolean {
 	}
 	if (q.grapeVariety !== null) {
 		const target = q.grapeVariety
-		const hit = grapeVarietiesFromMeta(m).some(v => (v.nameEn !== null && v.nameEn.toLowerCase() === target.toLowerCase()) || v.nameJa === target)
+		const hit = grapeVarietiesFromMeta(m).some(v => v.nameEn?.toLowerCase() === target.toLowerCase() || v.nameJa === target)
 		if (!hit) return false
 	}
 	return true
@@ -147,10 +146,7 @@ export function createSearchWines(deps: SearchWinesDeps) {
 		// 構造のみ（FR-012）: overall を走査し exact フィルタ → wineId 昇順（意味順位なし）。
 		if (!hasSemanticQuery(q)) {
 			const all = await deps.store.scan("overall")
-			const items = all
-				.filter((r): r is {id: string; metadata: Metadata} => r.metadata !== null && matchesStructural(r.metadata, q))
-				.map(r => toItem(r.id, r.metadata))
-				.sort(byWineId)
+			const items = all.flatMap(({id, metadata}) => (metadata !== null && matchesStructural(metadata, q) ? [toItem(id, metadata)] : [])).toSorted(byWineId)
 			return {ok: true, items: items.slice(0, q.limit)}
 		}
 
@@ -161,9 +157,7 @@ export function createSearchWines(deps: SearchWinesDeps) {
 		for (const a of queriedAspects) {
 			const hits = await deps.store.query(a, {data: q[a] as string, topK})
 			for (const h of hits) {
-				const entry = scoresByWine.get(h.id) ?? {}
-				entry[a] = h.score
-				scoresByWine.set(h.id, entry)
+				scoresByWine.getOrInsertComputed(h.id, () => ({}))[a] = h.score
 			}
 		}
 		const overallScoresByWine = new Map<string, number>()
@@ -171,12 +165,12 @@ export function createSearchWines(deps: SearchWinesDeps) {
 			const hits = await deps.store.query("overall", {data: q.overall, topK})
 			for (const h of hits) overallScoresByWine.set(h.id, h.score)
 		}
-		const candidateIds = [...new Set([...scoresByWine.keys(), ...overallScoresByWine.keys()])]
+		const candidateIds = new Set(scoresByWine.keys()).union(overallScoresByWine).values().toArray()
 		if (candidateIds.length === 0) return {ok: true, items: []}
 
 		// overall からハイドレート（表示情報＋構造フィルタの源）。
 		const fetched = await deps.store.fetch("overall", candidateIds)
-		const metaById = new Map(fetched.filter((f): f is {id: string; metadata: Metadata} => f.metadata !== null).map(f => [f.id, f.metadata] as const))
+		const metaById = new Map(fetched.flatMap(({id, metadata}) => (metadata === null ? [] : [[id, metadata] as const])))
 
 		const candidates: AspectScoreInput[] = []
 		for (const id of candidateIds) {
