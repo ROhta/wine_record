@@ -9,9 +9,17 @@ WorkOS 側設定は Terraform で宣言管理できない（research.md D1）た
 | 項目 | staging | production |
 |---|---|---|
 | 用途 | プレビュー検証 | 本番 |
-| AuthKit ドメイン（issuer） | `https://<staging名>.authkit.app` | `https://<production名>.authkit.app` |
+| AuthKit ドメイン（issuer） | `https://stimulating-swan-70-staging.authkit.app` | `https://paradisiacal-canvas-40.authkit.app` |
 | 独自ドメイン | 使わない（FR-008） | 使わない（FR-008） |
 | 課金 | 無料枠内（SC-005） | 無料枠内（SC-005） |
+
+2026-12-27 実測: WorkOS プロジェクト「rohta's Project」に Production / Staging の 2 環境があり、
+AuthKit ドメインは上表の実値。両環境とも Hosted UI 有効、公開サインアップ（Sign-up）も現時点では
+有効（§3 の目標は無効。FR-013 の無効化は Phase B で実施する）。
+両環境とも `/.well-known/oauth-authorization-server` と `/.well-known/openid-configuration` が
+200 を返し、`issuer` は各ドメイン、`jwks_uri` は `https://<ドメイン>/oauth2/jwks`、
+JWKS は 200 で `keys` 1 件。`registration_endpoint` は現時点で存在しない
+（CIMD / DCR 未有効化のため想定どおり。§4 の期待値は Phase B 設定後に満たす）。
 
 ## 2. Connect → Configuration（MCP Auth）
 
@@ -65,7 +73,7 @@ WorkOS 側設定は Terraform で宣言管理できない（research.md D1）た
 ```json
 {
   "resource": "https://wine-record-rohta.vercel.app/mcp",
-  "authorization_servers": ["https://<production名>.authkit.app"],
+  "authorization_servers": ["https://paradisiacal-canvas-40.authkit.app"],
   "scopes_supported": [],
   "resource_name": "wine-record"
 }

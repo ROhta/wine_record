@@ -29,9 +29,18 @@ Phase B（WorkOS 並行セットアップ + プレビュー検証）→ Phase C�
 **目的**: WorkOS 側の土台を作り、未解決事項（D3: `express-oauth2-jwt-bearer` が AuthKit issuer の
 Discovery から JWKS を引けるか）を実測で確定させる。この判定が Phase A の実装分岐を決める。
 
-- [ ] T001 WorkOS アカウントを作成し、staging / production の 2 環境を用意する。確定した AuthKit ドメイン（issuer）を `specs/005-workos-auth-migration/contracts/workos-target-state.md` §1 に実値として記録する（シークレットは記録しない）
-- [ ] T002 staging 環境で手順 0 の実測を行う: `/.well-known/oauth-authorization-server`・`/.well-known/openid-configuration`・`/oauth2/jwks` を curl で取得し、openid-configuration の `jwks_uri` が `https://<staging名>.authkit.app/oauth2/jwks` を指すこと、その URL から JWKS（200 応答・`keys` が空でない）が取得できることを確認する（この段階では CIMD / DCR 未有効化のため、登録機能の確認は対象外）
-- [ ] T003 D3 の判定を確定する: `express-oauth2-jwt-bearer` が issuer の Discovery から JWKS を引ける見込みか判断し、結果を `specs/005-workos-auth-migration/research.md` の D3 確認事項と「未解決」欄に反映する。引けない場合は、Discovery を使わない構成（`issuerBaseURL` を外し `issuer` と `jwksUri` を明示指定）への切替を Phase A の条件付きタスク T009 の実施条件として確定する。JWKS の URL 自体に到達できない場合は、移行を止めて原因を解消する
+- [x] T001 WorkOS アカウントを作成し、staging / production の 2 環境を用意する。確定した AuthKit ドメイン（issuer）を `specs/005-workos-auth-migration/contracts/workos-target-state.md` §1 に実値として記録する（シークレットは記録しない）
+- [x] T002 staging 環境で手順 0 の実測を行う: `/.well-known/oauth-authorization-server`・`/.well-known/openid-configuration`・`/oauth2/jwks` を curl で取得し、openid-configuration の `jwks_uri` が `https://<staging名>.authkit.app/oauth2/jwks` を指すこと、その URL から JWKS（200 応答・`keys` が空でない）が取得できることを確認する（この段階では CIMD / DCR 未有効化のため、登録機能の確認は対象外）
+- [x] T003 D3 の判定を確定する: `express-oauth2-jwt-bearer` が issuer の Discovery から JWKS を引ける見込みか判断し、結果を `specs/005-workos-auth-migration/research.md` の D3 確認事項と「未解決」欄に反映する。引けない場合は、Discovery を使わない構成（`issuerBaseURL` を外し `issuer` と `jwksUri` を明示指定）への切替を Phase A の条件付きタスク T009 の実施条件として確定する。JWKS の URL 自体に到達できない場合は、移行を止めて原因を解消する
+
+> 実施記録（2026-12-27）: WorkOS プロジェクト「rohta's Project」に Production / Staging の
+> 2 環境を確認。AuthKit ドメインは production `https://paradisiacal-canvas-40.authkit.app`、
+> staging `https://stimulating-swan-70-staging.authkit.app` で contracts §1 に記録済み。
+> 両環境とも Hosted UI 有効・公開サインアップ有効（FR-013 の無効化は Phase B）。
+> T002 実測は両環境で実施（AS メタデータ / openid-configuration とも 200、`jwks_uri` は
+> `/oauth2/jwks`、JWKS `keys` 1 件、`registration_endpoint` は CIMD / DCR 未有効化のためなし）。
+> T003 判定は「Discovery から JWKS を引ける」で確定（根拠は research.md D3）。
+> 条件付き T009 は実施不要。
 
 **チェックポイント**: D3 が確定し、Phase A の実装形（通常構成 / 代替構成）が決まっている
 
@@ -57,7 +66,7 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 
 - [x] T007 [US2] `src/config.ts` の zod スキーマ・superRefine（片方のみチェック）・`Config.auth` への写像を新名へ改名する（型と検証セマンティクスは不変・D2）
 - [x] T008 [US2] `src/auth/tokenVerifier.ts` の `createAuth0Verifier` を `createOAuthVerifier` へ改名し、コメントの Auth0 表記を汎用化する。呼び出し側（`src/server.ts`）も追随させる。検証ロジック・401 挙動・PRM 生成は変更しない（D3）
-- [ ] T009 （条件付き）[US2] T003 で「Discovery から JWKS を引けない」と判定した場合のみ、`src/auth/tokenVerifier.ts` の `auth(...)` を Discovery を使わない構成（`issuerBaseURL` を外し、`issuer` と `jwksUri` を明示指定）へ変更する。検証ロジックと 401 挙動が変わらないことを T006 のテストで確認する
+- [x] T009 （条件付き・実施不要で確定 2026-12-27: T003 で Discovery から JWKS を引けると判定）[US2] T003 で「Discovery から JWKS を引けない」と判定した場合のみ、`src/auth/tokenVerifier.ts` の `auth(...)` を Discovery を使わない構成（`issuerBaseURL` を外し、`issuer` と `jwksUri` を明示指定）へ変更する。検証ロジックと 401 挙動が変わらないことを T006 のテストで確認する
 - [x] T010 [P] `.env.example` を新 env 名と WorkOS 前提の説明に更新する。あわせてローカルの `.env` の旧変数 2 つ（`AUTH0_ISSUER_BASE_URL` / `AUTH0_AUDIENCE`）も新名へ書き換える。旧名のみを設定したまま改名後のコードを動かすと `config.auth` が `null` になり `/mcp` の認証ゲートが無効化されるため（D2 は旧名へのフォールバックを設けない）
 - [x] T011 [P] `docs/guide/connect-claude.md` の env 名言及を新名へ追随させる（接続手順の最終形への書き換えは Phase D の T039）
 - [x] T012 [P] `docs/guide/getting-started.md` に `AUTH0_*` の言及があれば新名へ追随させる
