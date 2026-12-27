@@ -45,15 +45,15 @@ Phase 3 で「探し直せる」までが揃う。既存記録・既存入力・
 
 ### テスト（★先行）
 
-- [ ] T001 [P] `tests/unit/stageConversion.test.ts` を新規作成する: contracts の段階変換全セル（ボリューム / 甘み / 酸味 / 渋み / 果実味 × 5 段階 × 白/赤）の変換先が表どおりであること、変換先タグがすべて `src/data/jsa-taxonomy.json` の当該 color・カテゴリ内に存在すること、「不明」が未入力として無視され未変換にも載らないこと、果実味の普通・スパイシー側が未変換（reason: `no-mapping`）になること ★先行・失敗を確認
-- [ ] T002 [P] `tests/unit/aromaDictionary.test.ts` を新規作成する: 辞書 75 語 × 白/赤の変換先（変換なし含む）が contracts の辞書表どおりであること、変換先タグがすべてタクソノミーの当該 color・香りカテゴリ内に存在すること、カンマ区切り分解・大文字小文字と前後空白の正規化、辞書に無い語と当該 color で変換先が無い語が未変換になること ★先行・失敗を確認
+- [x] T001 [P] `tests/unit/stageConversion.test.ts` を新規作成する: contracts の段階変換全セル（ボリューム / 甘み / 酸味 / 渋み / 果実味 × 5 段階 × 白/赤）の変換先が表どおりであること、変換先タグがすべて `src/data/jsa-taxonomy.json` の当該 color・カテゴリ内に存在すること、「不明」が未入力として無視され未変換にも載らないこと、果実味の普通・スパイシー側が未変換（reason: `no-mapping`）になること ★先行・失敗を確認
+- [x] T002 [P] `tests/unit/aromaDictionary.test.ts` を新規作成する: 辞書 75 語 × 白/赤の変換先（変換なし含む）が contracts の辞書表どおりであること、変換先タグがすべてタクソノミーの当該 color・香りカテゴリ内に存在すること、カンマ区切り分解・大文字小文字と前後空白の正規化、辞書に無い語と当該 color で変換先が無い語が未変換になること ★先行・失敗を確認
 
 ### 実装
 
-- [ ] T003 `src/domain/wineRecord.ts` に型を追加する: `WineStyle`（8 値 enum）・`GrapeVariety`（`{nameEn, nameJa}`）と、data-model.md の拡張フィールド（style / grapeVarieties / rating / alcoholPercent / drankAt / purchasedAt / drankPlace / impression / memo / nameAlt / producerAlt。すべて任意・未入力は null、品種のみ空配列）。型追加でコンパイルが崩れる既存の構築箇所（`src/storage/recordMapping.ts`・`src/search/searchWines.ts`・`tests/fixtures/` 等）は null / 空配列の既定値で最小限に追随させ、挙動は変えない
-- [ ] T004 `src/domain/stageConversion.ts` を新規作成する: contracts の段階変換表の符号化と変換関数（軸・ラベル・color → 変換先タグ / 未変換）。果実味は香りタグ、それ以外は味わいタグを返し、対象サブカテゴリも併せて返す（Phase 2 の明示優先判定に使う）
-- [ ] T005 [P] `src/data/aroma-dictionary.json`（香り辞書 75 語の符号化。タクソノミー JSON と同じ方式で import しバンドルへ取り込む）と `src/domain/aromaDictionary.ts`（辞書引きと変換関数。カンマ分解・正規化・未変換判定）を新規作成する
-- [ ] T006 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。T001・T002 の突合テストが緑になり、既存テストに回帰がないこと
+- [x] T003 `src/domain/wineRecord.ts` に型を追加する: `WineStyle`（8 値 enum）・`GrapeVariety`（`{nameEn, nameJa}`）と、data-model.md の拡張フィールド（style / grapeVarieties / rating / alcoholPercent / drankAt / purchasedAt / drankPlace / impression / memo / nameAlt / producerAlt。すべて任意・未入力は null、品種のみ空配列）。型追加でコンパイルが崩れる既存の構築箇所（`src/storage/recordMapping.ts`・`src/search/searchWines.ts`・`tests/fixtures/` 等）は null / 空配列の既定値で最小限に追随させ、挙動は変えない
+- [x] T004 `src/domain/stageConversion.ts` を新規作成する: contracts の段階変換表の符号化と変換関数（軸・ラベル・color → 変換先タグ / 未変換）。果実味は香りタグ、それ以外は味わいタグを返し、対象サブカテゴリも併せて返す（Phase 2 の明示優先判定に使う）
+- [x] T005 [P] `src/data/aroma-dictionary.json`（香り辞書 75 語の符号化。タクソノミー JSON と同じ方式で import しバンドルへ取り込む）と `src/domain/aromaDictionary.ts`（辞書引きと変換関数。カンマ分解・正規化・未変換判定）を新規作成する
+- [x] T006 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。T001・T002 の突合テストが緑になり、既存テストに回帰がないこと
 
 **チェックポイント**: Phase 1 完了 = 変換規則が決定的・テスト可能なモジュールとして存在し、既存挙動は不変
 
