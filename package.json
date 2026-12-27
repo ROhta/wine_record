@@ -4,7 +4,7 @@
 	"description": "AIエージェントを通じてワインを記録する MCP サーバー",
 	"type": "module",
 	"private": true,
-	"packageManager": "pnpm@11.28.10",
+	"packageManager": "pnpm@12.31.0",
 	"engines": {
 		"pnpm": ">=11"
 	},
