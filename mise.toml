@@ -14,8 +14,8 @@
 # Vercel が対応するまでは 26 系に据え置く。
 [tools]
 node = "26.15.1"
-pnpm = "11.28.10"
-terraform = "1.15.8"
+pnpm = "12.31.0"
+terraform = "1.17.3"
 # Agent Package Manager（AI エージェント instructions 管理）。registry 未収録のため github backend で取得。
 "github:microsoft/apm" = "1.0.2"
 
