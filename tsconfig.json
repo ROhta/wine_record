@@ -1,12 +1,11 @@
 {
-	// 共通設定は @tsconfig/strictest を継承する。Vercel のビルドは間接依存の継承元を見つけられないため、
-	// package.json の devDependencies にも @tsconfig/strictest を置いている。消すと本番のビルドが失敗する。
+	// Vercel は間接依存の継承元を見つけられない。devDependencies の @tsconfig/strictest を消すと本番のビルドが失敗する
 	"extends": "@rohta/toolchain-config/tsconfig.json",
 	"compilerOptions": {
 		"module": "NodeNext",
 		"moduleResolution": "nodenext",
 		"target": "ES2026",
-		// Node 26 が実装済みのものだけを並べる。ES2026.Math（Math.sumPrecise）は Node 26 に無いため入れない。
+		// ES2026.Math は Node 26 が未実装のため入れない
 		"lib": ["ES2025", "ES2026.Array", "ES2026.Collection", "ES2026.Error", "ES2026.Iterator", "ES2026.JSON", "ES2026.TypedArrays", "ESNext.Disposable", "ESNext.Temporal"],
 		"types": ["node"],
 		"resolveJsonModule": true,
@@ -17,7 +16,7 @@
 		"noEmit": true,
 		"noEmitOnError": true,
 		"skipLibCheck": true,
-		// @tsconfig/strictest の exactOptionalPropertyTypes のみ無効化（MCP SDK 非互換のため・既存方針）。
+		// MCP SDK が対応していない
 		"exactOptionalPropertyTypes": false
 	},
 	"include": ["src", "tests", "vite.config.ts"]

@@ -9,7 +9,6 @@ on:
 permissions:
   contents: read
 
-# 同一ブランチで新しい push があれば実行中のジョブをキャンセルする。
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -18,16 +17,12 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      # リポジトリポリシーによりアクションは commit SHA 固定が必須（sha_pinning_required）。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ROhta/apm-config/.github/actions/setup-node-pnpm@62a36277a1ff5371b9284bea3fc23e6147971df5
-      # mise.toml（SSoT）と package.json の pnpm 版が乖離していないことを検証する。
       - run: mise run check-versions
         env:
-          # mise run は既定で mise.toml の全ツールを導入する。この検証に不要な terraform / apm は入れない。
+          # 不要な terraform / apm を入れない
           MISE_TASK_RUN_AUTO_INSTALL: "false"
-      # ローカルの品質ゲートと同一コマンドを実行する（乖離防止）。
-      # vp check = Oxfmt（format）+ Oxlint（lint）+ tsrs（型チェック）。
       - run: pnpm run check
       - run: pnpm test
       - run: pnpm run build

@@ -20,9 +20,7 @@ export default defineConfig({
 		ignorePatterns: [...fmt.ignorePatterns, "dist/", "coverage/", ".specify/", "specs/", "docs/", "iac/", "data/", "*.md"],
 	},
 	build: {
-		// 本番は Vercel のバックエンド検出が src/server.ts を直接バンドルする。
-		// この build はローカル起動（node dist/server.js）と CI ゲート用で、
-		// 宣言ファイルの利用者はいないため生成しない。依存は external のまま。
+		// ローカル起動と CI 用。本番は Vercel が src/server.ts を直接バンドルする
 		ssr: "src/server.ts",
 		outDir: "dist",
 		target: "node26",
