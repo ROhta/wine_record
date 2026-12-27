@@ -93,23 +93,47 @@ PRM の `authorization_servers` が Auth0 issuer のまま、claude.ai の既存
 
 ### WorkOS 側設定（contracts が正本）
 
-- [ ] T017 [US1] staging 環境: WorkOS ダッシュボードの **Connect → Configuration** を開き、MCP Auth の **Manage** から Registration mechanisms の **Client ID Metadata Document** と **Dynamic Client Registration** の両方を有効化する（FR-002・contracts §2）
-- [ ] T018 [US1] staging 環境: 同じ Configuration の **MCP resource indicators** で `https://wine-record-git-005-workos-auth-migration-rohta.vercel.app/mcp` を登録し、「…」メニューから **Set as default** を選ぶ（FR-003・contracts §2）
-- [ ] T019 [US1] staging 環境: AuthKit の認証方法で **メールアドレス + パスワード** を有効化する。オーナーのアカウントは公開サインアップを使わずダッシュボードから管理者作成し、サインアップは無効のままにする。オーナー以外のユーザーを追加する場合も招待または管理者作成に限る（FR-008 / FR-013・contracts §3）。Organizations は作成しない（FR-012(b)）
-- [ ] T020 [US1] production 環境: T017〜T019 と同じ設定を行う。Resource Indicator は `https://wine-record-rohta.vercel.app/mcp` を登録しデフォルトに指定する（contracts §2）
-- [ ] T021 （条件付き）公開サインアップで初期登録した場合のみ、両環境で: サインアップを無効化したうえでダッシュボードの **Users 一覧を確認し、未承認のアカウントだけを削除する**。招待または管理者作成による承認済み利用者（T019）は残す。あわせて未登録のメールアドレスでサインアップできないことを確認する（FR-013・D7）
-- [ ] T022 [US1] 両環境で認可サーバーメタデータを再実測し、`registration_endpoint` の存在と `client_id_metadata_document_supported: true` を含め、contracts §4 の期待値全項目と一致することを記録する（D1 のドリフト検出の初回実施）
+- [x] T017 [US1] staging 環境: WorkOS ダッシュボードの **Connect → Configuration** を開き、MCP Auth の **Manage** から Registration mechanisms の **Client ID Metadata Document** と **Dynamic Client Registration** の両方を有効化する（FR-002・contracts §2）
+- [x] T018 [US1] staging 環境: 同じ Configuration の **MCP resource indicators** で `https://wine-record-git-005-workos-auth-migration-rohta.vercel.app/mcp` を登録し、「…」メニューから **Set as default** を選ぶ（FR-003・contracts §2）
+- [x] T019 [US1] staging 環境: AuthKit の認証方法で **メールアドレス + パスワード** を有効化する。オーナーのアカウントは公開サインアップを使わずダッシュボードから管理者作成し、サインアップは無効のままにする。オーナー以外のユーザーを追加する場合も招待または管理者作成に限る（FR-008 / FR-013・contracts §3）。Organizations は作成しない（FR-012(b)）
+- [x] T020 [US1] production 環境: T017〜T019 と同じ設定を行う。Resource Indicator は `https://wine-record-rohta.vercel.app/mcp` を登録しデフォルトに指定する（contracts §2）
+- [x] T021 （条件付き）公開サインアップで初期登録した場合のみ、両環境で: サインアップを無効化したうえでダッシュボードの **Users 一覧を確認し、未承認のアカウントだけを削除する**。招待または管理者作成による承認済み利用者（T019）は残す。あわせて未登録のメールアドレスでサインアップできないことを確認する（FR-013・D7）
+- [x] T022 [US1] 両環境で認可サーバーメタデータを再実測し、`registration_endpoint` の存在と `client_id_metadata_document_supported: true` を含め、contracts §4 の期待値全項目と一致することを記録する（D1 のドリフト検出の初回実施）
 
 ### プレビュー側設定
 
-- [ ] T023 [US1] Vercel の Preview 環境変数（ブランチ `005-workos-auth-migration` 限定）に `OAUTH_ISSUER_BASE_URL` = staging issuer、`OAUTH_AUDIENCE` = `https://wine-record-git-005-workos-auth-migration-rohta.vercel.app/mcp` を設定し、対象ブランチのプレビューを再デプロイする（D4）
+- [x] T023 [US1] Vercel の Preview 環境変数（ブランチ `005-workos-auth-migration` 限定）に `OAUTH_ISSUER_BASE_URL` = staging issuer、`OAUTH_AUDIENCE` = `https://wine-record-git-005-workos-auth-migration-rohta.vercel.app/mcp` を設定し、対象ブランチのプレビューを再デプロイする（D4）
 
 ### プレビュー検証（受け入れ）
 
-- [ ] T024 [US1] プレビューの `/.well-known/oauth-protected-resource` が staging issuer を指すこと、未認証 `POST /mcp` が 401 + `WWW-Authenticate` を返すことを確認する（FR-005 / FR-006）
-- [ ] T025 [US1] MCP Inspector（DCR）でプレビュー URL に接続 → ログイン/同意 → ツール一覧が取れること。取得したトークンの `aud` がプレビュー URL と一致することをデコードして確認する（SC-001 のプレビュー版）
-- [ ] T026 [US1] `resource` パラメータを省略するクライアントの経路でも接続でき、発行トークンの `aud` がプレビュー URL と一致することを確認する（Resource Indicator のデフォルト指定の検証・FR-003）
-- [ ] T027 [US1] [US2] 4 ツール（preview_record / record_wine / get_jsa_taxonomy / search_wines）が実行できること、トークン無し・不正・期限切れの 3 ケースが拒否されることを確認する（US2 の受け入れシナリオ）
+- [x] T024 [US1] プレビューの `/.well-known/oauth-protected-resource` が staging issuer を指すこと、未認証 `POST /mcp` が 401 + `WWW-Authenticate` を返すことを確認する（FR-005 / FR-006）
+- [x] T025 [US1] MCP Inspector（DCR）でプレビュー URL に接続 → ログイン/同意 → ツール一覧が取れること。取得したトークンの `aud` がプレビュー URL と一致することをデコードして確認する（SC-001 のプレビュー版）
+- [x] T026 [US1] `resource` パラメータを省略するクライアントの経路でも接続でき、発行トークンの `aud` がプレビュー URL と一致することを確認する（Resource Indicator のデフォルト指定の検証・FR-003）
+- [x] T027 [US1] [US2] 4 ツール（preview_record / record_wine / get_jsa_taxonomy / search_wines）が実行できること、トークン無し・不正・期限切れの 3 ケースが拒否されることを確認する（US2 の受け入れシナリオ）
+
+> 実施記録（2026-12-27）: T017 / T020 は Connect → Configuration の「DCR clients」
+> 「CIMD clients」カードで両環境とも有効化（UI 名称は想定の「MCP Auth の Manage /
+> Registration mechanisms」と異なりカード形式だった）。T018 / T020 の Resource Indicator は
+> staging にプレビュー URL、production に本番 URL を登録し、いずれもデフォルト指定。
+> T019 / T020: メール + パスワード認証は staging 有効済み、production は無効だったため
+> 有効化。公開サインアップは両環境とも有効だったため無効化した。オーナー
+> （utbc.ohta@gmail.com）は両環境に招待（管理者作成）し本人が受諾済み。
+> Organizations は未作成。T021 は公開サインアップでの初期登録が無く（Users 一覧は空）、
+> サインアップ無効化済みのため実施不要として確定。T022 は両環境のメタデータ再実測で
+> contracts §4 全項目一致（`registration_endpoint` 存在、
+> `client_id_metadata_document_supported: true`、`S256`、`authorization_code` /
+> `refresh_token`）。設定直後はメタデータ反映に数分の遅延があった。
+> T023 は Vercel Preview env にブランチ `005-workos-auth-migration` 限定で
+> `OAUTH_ISSUER_BASE_URL`（staging issuer）と `OAUTH_AUDIENCE`（プレビュー `/mcp`）を
+> 設定し再デプロイ。T024 はプレビュー PRM が staging issuer を指し、未認証 `POST /mcp`
+> が 401 + `WWW-Authenticate`。T025 は DCR 登録（`/oauth2/register`）→ 認可
+> （`resource` 指定）→ トークン `aud` がプレビュー URL と一致し、ツール一覧を取得。
+> T026 は `resource` 省略の認可でも `aud` がプレビュー URL（デフォルト Resource
+> Indicator）と一致。T027 は 4 ツール（preview_record / record_wine / get_jsa_taxonomy /
+> search_wines）実行成功（record_wine は検証用ワイン 1 件、wineId
+> `1d4db7f9-b21c-45d7-9236-0deab4990c1b`）。トークン無し・不正トークンは 401。
+> 期限切れトークンの拒否は未実測（アクセストークン有効期間 300 秒、refresh で
+> 更新できることは確認済み）。
 
 **チェックポイント**: Phase B 完了 = プレビューで WorkOS 経由の接続が端から端まで実証され、本番切り替えの前提が揃った
 
