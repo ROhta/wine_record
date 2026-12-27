@@ -1,13 +1,19 @@
 import type {WineRecord} from "../domain/wineRecord.js"
+import {WINE_STYLE_LABELS} from "../domain/wineRecord.js"
 import {regionToParts} from "../domain/region.js"
 import type {Namespace, UpsertItem} from "./vectorStore.js"
 
 /** 観点別 namespace（overall を除く）。 */
 type AspectNamespace = Exclude<Namespace, "overall">
 
-/** `overall` namespace 用の結合テキスト（名前+生産者+産地+全表現）。埋め込みモデルでベクトル化される。 */
+/**
+ * `overall` namespace 用の結合テキスト。埋め込みモデルでベクトル化される。
+ * 名前・別表記・生産者・別表記・産地・スタイル日本語ラベル・品種英名/日本語名・
+ * 飲んだ場所・感想・メモ・全表現タグを含む（spec 006 D6）。
+ * 評価・アルコール度数・日付は意味的近さにならないため含めない。
+ */
 export function buildOverallText(r: WineRecord): string {
-	const parts = [r.name, r.producer, ...regionToParts(r.region), ...r.appearanceTerms, ...r.aromaTerms, ...r.tasteTerms]
+	const parts = [r.name, r.nameAlt, r.producer, r.producerAlt, ...regionToParts(r.region), r.style === null ? null : WINE_STYLE_LABELS[r.style], ...r.grapeVarieties.flatMap(v => [v.nameEn, v.nameJa]), r.drankPlace, r.impression, r.memo, ...r.appearanceTerms, ...r.aromaTerms, ...r.tasteTerms]
 	return parts
 		.filter(x => x !== null)
 		.filter(x => x.trim() !== "")
@@ -17,6 +23,7 @@ export function buildOverallText(r: WineRecord): string {
 /**
  * WineRecord を `overall` namespace の upsert アイテムに変換する。
  * 産地は階層を平坦化して metadata に持たせる（後続の構造的近接検索の前提）。
+ * 拡張項目（spec 006）は同名キーで格納し、品種はオブジェクト配列のまま持つ（D5）。
  */
 export function buildOverallUpsert(r: WineRecord): UpsertItem {
 	return {
@@ -38,6 +45,17 @@ export function buildOverallUpsert(r: WineRecord): UpsertItem {
 			tasteTerms: r.tasteTerms,
 			imageUrl: r.imageUrl,
 			recordedAt: r.recordedAt,
+			style: r.style,
+			grapeVarieties: r.grapeVarieties,
+			rating: r.rating,
+			alcoholPercent: r.alcoholPercent,
+			drankAt: r.drankAt,
+			purchasedAt: r.purchasedAt,
+			drankPlace: r.drankPlace,
+			impression: r.impression,
+			memo: r.memo,
+			nameAlt: r.nameAlt,
+			producerAlt: r.producerAlt,
 		},
 	}
 }

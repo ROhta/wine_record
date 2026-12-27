@@ -12,16 +12,12 @@ const noopDeps: McpServerDeps = {
 describe("MCP サーバー骨組み", () => {
 	it('GET /health は 200 と {status:"ok"} を返す', async () => {
 		const app = createApp(noopDeps)
-		const srv = app.listen(0)
-		try {
-			const {port} = srv.address() as AddressInfo
-			const res = await fetch(`http://127.0.0.1:${port}/health`)
-			expect(res.status).toBe(200)
-			expect(await res.json()).toEqual({status: "ok"})
-			// Helmet のセキュアヘッダが既定適用されていること（ハードニング回帰ガード・T041）。
-			expect(res.headers.get("x-content-type-options")).toBe("nosniff")
-		} finally {
-			await new Promise<void>(resolve => srv.close(() => resolve()))
-		}
+		await using srv = app.listen(0)
+		const {port} = srv.address() as AddressInfo
+		const res = await fetch(`http://127.0.0.1:${port}/health`)
+		expect(res.status).toBe(200)
+		expect(await res.json()).toEqual({status: "ok"})
+		// Helmet のセキュアヘッダが既定適用されていること（ハードニング回帰ガード・T041）。
+		expect(res.headers.get("x-content-type-options")).toBe("nosniff")
 	})
 })
