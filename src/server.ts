@@ -265,17 +265,24 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 		{
 			title: "ワインを観点別に検索する",
 			description:
-				"記録済みワインを、外観・香り・味わいの自然文表現で観点ごとに独立して意味検索し、産地・ヴィンテージ・色で構造的に絞り込む（読み取り専用）。" +
-				"自然文（「外観は…味わいは…スペインの赤」）は呼び出し側で観点別の表現と構造条件に分解して渡すこと。" +
-				"appearance/aroma/taste（観点表現）または region/vintage/color（構造条件）の最低ひとつが必須。weights で観点重み（>0・既定均等）、limit で件数（既定 10）。",
+				"記録済みワインを、外観・香り・味わいの自然文表現で観点ごとに独立して意味検索し、産地・ヴィンテージ・色・品種・スタイル・評価下限・飲んだ場所で構造的に絞り込む（読み取り専用）。" +
+				"自然文（「外観は…味わいは…スペインの赤」）は呼び出し側で観点別の表現と構造条件に分解して渡すこと。構造条件は exact 一致で、意味検索の近さでは代替しない。" +
+				"overall は全体テキスト（名前・別表記・品種・飲んだ場所・感想・メモ等）への意味検索フレーズで、明示指定したときだけ独立の軸として効く（感想の内容で探す場合などに使う）。" +
+				"appearance/aroma/taste（観点表現）・overall または構造条件の最低ひとつが必須。weights で観点と overall の重み（>0・既定均等）、limit で件数（既定 10）。" +
+				"結果には保存済みの拡張項目（スタイル・品種・評価・感想・メモ等）も含まれる。",
 			inputSchema: {
 				appearance: z.string().optional().describe("外観の表現（自然文・任意）"),
 				aroma: z.string().optional().describe("香りの表現（自然文・任意）"),
 				taste: z.string().optional().describe("味わいの表現（自然文・任意）"),
+				overall: z.string().optional().describe("全体テキストへの意味検索フレーズ（自然文・任意・明示指定時のみ効く）"),
 				region: z.object({country: z.string().nullish(), region: z.string().nullish(), subregion: z.string().nullish(), commune: z.string().nullish()}).nullish().describe("産地の構造的絞り込み（階層・任意・exact 一致）"),
 				vintage: z.union([z.number(), z.string()]).nullish().describe('ヴィンテージの絞り込み（収穫年 / "NV" / null・任意）'),
 				color: z.string().optional().describe('色の絞り込み（"white" または "red"・任意）'),
-				weights: z.object({appearance: z.number().optional(), aroma: z.number().optional(), taste: z.number().optional()}).nullish().describe("観点重み（各 > 0・未指定は均等）"),
+				grapeVariety: z.string().optional().describe("品種の絞り込み（英名・日本語名と exact 一致・英名は大文字小文字無視・任意）"),
+				style: z.string().optional().describe("スタイルの絞り込み（red / white / rose / sparkling-white / sparkling-rose / sparkling-red / fortified / flavored・任意）"),
+				minRating: z.number().optional().describe("評価下限（0〜5・評価なしの記録は除外・任意）"),
+				drankPlace: z.string().optional().describe("飲んだ場所の絞り込み（exact 一致・任意）"),
+				weights: z.object({appearance: z.number().optional(), aroma: z.number().optional(), taste: z.number().optional(), overall: z.number().optional()}).nullish().describe("観点と overall の重み（各 > 0・未指定は均等）"),
 				limit: z.number().optional().describe("返却件数上限（≥1・既定 10）"),
 			},
 		},
@@ -292,10 +299,13 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 				const region = regionToParts(it.region).join(" > ") || "—"
 				const head = `${String(i + 1)}. ${it.name ?? "—"}${it.producer !== null ? `（${it.producer}）` : ""} / ${region} / ${it.vintage ?? "—"} / ${it.color ?? "—"}`
 				if (it.score === undefined) return head
-				const breakdown = EXPRESSION_CATEGORIES.map(c => {
-					const s = it.aspectScores?.[c]
-					return s === undefined ? null : `${CATEGORY_LABELS[c]} ${s.toFixed(3)}`
-				})
+				const breakdown = [
+					...EXPRESSION_CATEGORIES.map(c => {
+						const s = it.aspectScores?.[c]
+						return s === undefined ? null : `${CATEGORY_LABELS[c]} ${s.toFixed(3)}`
+					}),
+					it.overallScore === undefined ? null : `全体 ${it.overallScore.toFixed(3)}`,
+				]
 					.filter((x): x is string => x !== null)
 					.join("・")
 				return `${head} — スコア ${it.score.toFixed(3)}${breakdown !== "" ? `（${breakdown}）` : ""}`
