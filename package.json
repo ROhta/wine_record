@@ -22,20 +22,20 @@
 	},
 	"license": "GPL-3.0",
 	"devDependencies": {
-		"@modelcontextprotocol/ext-apps": "^2.1.0",
-		"@tsconfig/strictest": "^2.0.8",
+		"@modelcontextprotocol/ext-apps": "^2.2.0",
+		"@tsconfig/strictest": "^2.0.9",
 		"@types/express": "^5.0.6",
-		"@types/node": "^26.6.6",
-		"@vercel/blob": "^2.8.2",
+		"@types/node": "^26.6.12",
+		"@vercel/blob": "^3.0.1",
 		"vite-plus": "catalog:"
 	},
 	"dependencies": {
-		"@modelcontextprotocol/sdk": "^1.32.2",
-		"@upstash/vector": "^1.2.3",
+		"@modelcontextprotocol/sdk": "^1.32.3",
+		"@upstash/vector": "^1.2.6",
 		"express": "^5.3.0",
 		"express-oauth2-jwt-bearer": "^1.11.0",
-		"express-rate-limit": "8.7.2",
-		"helmet": "^8.3.0",
+		"express-rate-limit": "8.7.6",
+		"helmet": "^9.0.0",
 		"zod": "^4.6.7"
 	}
 }
