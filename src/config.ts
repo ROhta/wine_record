@@ -15,8 +15,9 @@ const EnvSchema = z
 	.superRefine((e, ctx) => {
 		if (e.IMAGE_BASE_URL) {
 			const url = URL.parse(e.IMAGE_BASE_URL)
-			// query/fragment 付きだと生成 URL と逆変換の契約が一致しないため読込時に拒否する
-			if (url === null || url.protocol !== "https:" || url.search !== "" || url.hash !== "") {
+			// query/fragment 付きだと生成 URL と逆変換の契約が一致しないため読込時に拒否する。
+			// 空の末尾 ? / # は URL.search / hash が空文字になるため、元の文字列でも判定する
+			if (url === null || url.protocol !== "https:" || url.search !== "" || url.hash !== "" || /[?#]/.test(e.IMAGE_BASE_URL)) {
 				ctx.addIssue({code: "custom", path: ["IMAGE_BASE_URL"], message: "must be an https URL without query or fragment"})
 			}
 		}

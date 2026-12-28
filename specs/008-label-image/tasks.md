@@ -106,13 +106,13 @@ Phase 4 完了時点で「Preview / ローカル（画像機能無効）でも�
 
 ### テスト（★先行）
 
-- [ ] T008 [US1] `tests/contract/getUploadUrl.test.ts` を新規作成する（quickstart 2）: 正常発行（`uploadUrl` / `imageUrl` / `expiresAt` / `maxSizeBytes` / `contentType` / `alreadyUploaded: false` が返り、署名条件が単一 pathname・put のみ・5 分・5 MiB・申告形式のみであること）、既存 pathname では `alreadyUploaded: true` で `uploadUrl` / `expiresAt` を含めないこと、不正な contentType / sha256 / sizeBytes のフィールド別拒否、ストア未設定（`blobEnabled` false）時のエラー、発行失敗時のエラー（記録フローは画像なしで続行できる旨）★先行・失敗を確認
+- [x] T008 [US1] `tests/contract/getUploadUrl.test.ts` を新規作成する（quickstart 2）: 正常発行（`uploadUrl` / `imageUrl` / `expiresAt` / `maxSizeBytes` / `contentType` / `alreadyUploaded: false` が返り、署名条件が単一 pathname・put のみ・5 分・5 MiB・申告形式のみであること）、既存 pathname では `alreadyUploaded: true` で `uploadUrl` / `expiresAt` を含めないこと、不正な contentType / sha256 / sizeBytes のフィールド別拒否、ストア未設定（`blobEnabled` false）時のエラー、発行失敗時のエラー（記録フローは画像なしで続行できる旨）★先行・失敗を確認
 
 ### 実装
 
-- [ ] T009 [US1] `src/tools/getUploadUrl.ts` を新規作成する: 入力検証（T003）→ `head` で存在確認 → 既存なら `alreadyUploaded` 応答、無ければ presign して `imageUrl`（許可ベース + `<sha256>.<ext>`）とともに返す（contracts/mcp-tools.md）。ツール説明文に sha256 の計算方法（`shasum -a 256`）、PUT の方法（`curl -X PUT` の例）、圧縮推奨（長辺 1600px 程度）、5 分・1 回のみ有効であることを明記する
-- [ ] T010 [US1] `src/server.ts` に `get_upload_url` を登録する。認証は既存ツールと同じ境界。ツール一覧・説明文の整合（既存 4 ツールの契約不変）を確認する
-- [ ] T011 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。既存テストに回帰がないこと（quickstart 8）
+- [x] T009 [US1] `src/tools/getUploadUrl.ts` を新規作成する: 入力検証（T003）→ `head` で存在確認 → 既存なら `alreadyUploaded` 応答、無ければ presign して `imageUrl`（許可ベース + `<sha256>.<ext>`）とともに返す（contracts/mcp-tools.md）。ツール説明文に sha256 の計算方法（`shasum -a 256`）、PUT の方法（`curl -X PUT` の例）、圧縮推奨（長辺 1600px 程度）、5 分・1 回のみ有効であることを明記する
+- [x] T010 [US1] `src/server.ts` に `get_upload_url` を登録する。認証は既存ツールと同じ境界。ツール一覧・説明文の整合（既存 4 ツールの契約不変）を確認する
+- [x] T011 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。既存テストに回帰がないこと（quickstart 8）
 
 **チェックポイント**: Phase 2 完了 = 署名 URL の発行契約がフェイクで検証済み。PUT 自体は Blob 側の強制に委ね、実機確認は Phase 5
 
