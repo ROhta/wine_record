@@ -374,8 +374,14 @@ export function createApp(resolveContext: () => ServerContext): Express {
 				"X-Content-Type-Options": "nosniff",
 				"Cache-Control": "private, no-store",
 			})
-			// 画像全体をメモリに載せずストリーム転送する
-			return Readable.fromWeb(stored.stream as Parameters<typeof Readable.fromWeb>[0]).pipe(res)
+			// 画像全体をメモリに載せずストリーム転送する。クライアント切断時は上流も破棄する
+			const upstream = Readable.fromWeb(stored.stream as Parameters<typeof Readable.fromWeb>[0])
+			res.on("close", () => upstream.destroy())
+			upstream.on("error", err => {
+				console.error("ラベル画像の配信に失敗しました:", err)
+				res.destroy()
+			})
+			return upstream.pipe(res)
 		}),
 	)
 

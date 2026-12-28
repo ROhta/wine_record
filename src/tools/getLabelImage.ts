@@ -37,12 +37,19 @@ export function createGetLabelImage({imageStore, imageBaseUrl}: GetLabelImageDep
 			return {ok: false, errors: [{field: "imageUrl", message: "ラベル画像が存在しません（未アップロードの可能性があります）"}]}
 		}
 		if (stored.sizeBytes > LABEL_IMAGE_RETURN_MAX_BYTES) {
+			await stored.stream.cancel().catch(() => undefined)
 			return {
 				ok: false,
 				errors: [{field: "imageUrl", message: `画像が返却上限（2 MiB）を超えています。認証付き HTTP ルート ${raw as string} から取得してください`}],
 			}
 		}
-		const bytes = Buffer.from(await new Response(stored.stream).arrayBuffer())
+		let bytes: Buffer
+		try {
+			bytes = Buffer.from(await new Response(stored.stream).arrayBuffer())
+		} catch (e) {
+			console.warn(`ラベル画像の読み取りに失敗しました: ${Error.isError(e) ? e.message : String(e)}`)
+			return {ok: false, errors: [{field: "imageUrl", message: "ラベル画像の取得に失敗しました"}]}
+		}
 		return {ok: true, base64: bytes.toString("base64"), contentType: stored.contentType, sizeBytes: stored.sizeBytes}
 	}
 }

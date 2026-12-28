@@ -63,3 +63,40 @@ describe("get_label_image 契約", () => {
 		expect(textOf(res)).toContain("image/jpeg")
 	})
 })
+
+describe("get_label_image ストリーム解放と読み取り失敗", () => {
+	it("上限超過ではストリームを cancel してから返す", async () => {
+		let cancelled = false
+		const stream = new ReadableStream<Uint8Array>({
+			cancel() {
+				cancelled = true
+			},
+		})
+		const store = {
+			head: () => Promise.resolve(null),
+			presign: () => Promise.reject(new Error("unused")),
+			put: () => Promise.reject(new Error("unused")),
+			get: () => Promise.resolve({stream, contentType: "image/jpeg", sizeBytes: LABEL_IMAGE_RETURN_MAX_BYTES + 1}),
+		}
+		const result = await createGetLabelImage({imageStore: store, imageBaseUrl})({imageUrl})
+		expect(result.ok).toBe(false)
+		expect(cancelled).toBe(true)
+	})
+
+	it("本文読み取り失敗は構造化エラーになる", async () => {
+		const stream = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.error(new Error("boom"))
+			},
+		})
+		const store = {
+			head: () => Promise.resolve(null),
+			presign: () => Promise.reject(new Error("unused")),
+			put: () => Promise.reject(new Error("unused")),
+			get: () => Promise.resolve({stream, contentType: "image/jpeg", sizeBytes: 10}),
+		}
+		const result = await createGetLabelImage({imageStore: store, imageBaseUrl})({imageUrl})
+		expect(result.ok).toBe(false)
+		if (!result.ok) expect(result.errors[0]?.message).toContain("取得に失敗")
+	})
+})
