@@ -89,10 +89,15 @@ export function isAllowedImageUrl(rawUrl: string, allowedBaseUrl: string): boole
 	return url !== null && base !== null && url.protocol === "https:" && url.host === base.host && withSlash(url.pathname).startsWith(withSlash(base.pathname))
 }
 
-/** pathname から記録に入れる imageUrl を組み立てる。 */
+/** pathname から記録に入れる imageUrl を組み立てる。ベースの query/fragment は落として pathname へ連結する。 */
 export function imageUrlFromBase(imageBaseUrl: string, pathname: string): string {
 	const file = pathname.replace(/^labels\//, "")
-	return `${imageBaseUrl.replace(/\/$/, "")}/${file}`
+	const base = URL.parse(imageBaseUrl)
+	if (base === null) return `${imageBaseUrl.replace(/\/$/, "")}/${file}`
+	base.search = ""
+	base.hash = ""
+	base.pathname = `${base.pathname.replace(/\/$/, "")}/${file}`
+	return base.href
 }
 
 const IMAGE_FILE_PATTERN = /^([0-9a-f]{64})\.(jpg|png|webp)$/

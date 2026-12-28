@@ -34,7 +34,9 @@ describe("loadConfig", () => {
 
 	it.each([
 		["query 付き", "https://img.example.com/images?x=1"],
+		["空の query 付き", "https://img.example.com/images?"],
 		["fragment 付き", "https://img.example.com/images#x"],
+		["空の fragment 付き", "https://img.example.com/images#"],
 		["https でない", "http://img.example.com/images"],
 		["URL でない", "not-a-url"],
 	])("IMAGE_BASE_URL が%s場合は読込時に拒否する", (_label, value) => {

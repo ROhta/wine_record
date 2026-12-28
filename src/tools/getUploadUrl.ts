@@ -24,6 +24,9 @@ export function createGetUploadUrl({imageStore, imageBaseUrl}: GetUploadUrlDeps)
 		const validated = validateUploadGrantInput(input)
 		if (!validated.ok) return validated
 		const {contentType, pathname} = validated
+		if (imageBaseUrl === "") {
+			return {ok: false, errors: [{field: "imageBaseUrl", message: "画像の許可ベース URL が未設定のため署名 URL を発行できません。記録は画像なしで続行できます"}]}
+		}
 		const imageUrl = imageUrlFromBase(imageBaseUrl, pathname)
 		if (imageStore === null) {
 			return {ok: false, errors: [{field: "imageStore", message: "画像ストアが未設定のため署名 URL を発行できません。記録は画像なしで続行できます"}]}

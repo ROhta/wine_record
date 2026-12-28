@@ -114,6 +114,12 @@ describe("imageUrl と pathname の変換", () => {
 		expect(imagePathname(sha256, "image/webp")).toBe(`labels/${sha256}.webp`)
 		expect(imageUrlFromBase(base, `labels/${sha256}.webp`)).toBe(`${base}/${sha256}.webp`)
 		expect(imageUrlFromBase(`${base}/`, `labels/${sha256}.jpg`)).toBe(`${base}/${sha256}.jpg`)
+		// 空の末尾 ? / # があっても画像名は pathname に入り、逆変換できる
+		for (const suffix of ["?", "#"]) {
+			const imageUrl = imageUrlFromBase(`${base}${suffix}`, `labels/${sha256}.jpg`)
+			expect(imageUrl).toBe(`${base}/${sha256}.jpg`)
+			expect(imageUrlToPathname(imageUrl, `${base}${suffix}`)).toBe(`labels/${sha256}.jpg`)
+		}
 	})
 
 	it("許可ベース内の URL を pathname へ逆変換する", () => {
