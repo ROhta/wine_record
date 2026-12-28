@@ -72,8 +72,11 @@ export function createSearchWines({store}: {store: VectorStore}) {
 		const q = validated.value
 		const toMatches = (records: FetchedRecord[]): SearchResultItem[] => records.flatMap(toItems).filter(item => matchesFilters(item, q))
 
-		const axes = SEARCH_AXES.filter(axis => q[axis] !== null)
-		if (axes.length === 0)
+		const axisTexts = SEARCH_AXES.flatMap(axis => {
+			const text = q[axis]
+			return text === null ? [] : [{axis, text}]
+		})
+		if (axisTexts.length === 0)
 			return {
 				ok: true,
 				items: toMatches(await store.scan("overall"))
@@ -82,18 +85,16 @@ export function createSearchWines({store}: {store: VectorStore}) {
 			}
 
 		const scoresById = new Map<string, AxisScores>()
-		for (const axis of axes) {
-			for (const {id, score} of await store.query(axis, {data: q[axis] ?? "", topK: TOP_K})) {
+		for (const {axis, text} of axisTexts) {
+			for (const {id, score} of await store.query(axis, {data: text, topK: TOP_K})) {
 				scoresById.getOrInsertComputed(id, () => ({}))[axis] = score
 			}
 		}
 		if (scoresById.size === 0) return {ok: true, items: []}
 
 		const itemsById = new Map(toMatches(await store.fetch("overall", [...scoresById.keys()])).map(item => [item.wineId, item]))
-		const candidates = itemsById
-			.values()
-			.map(({wineId}) => ({wineId, scores: scoresById.get(wineId) ?? {}}))
-			.toArray()
+		const candidates = [...scoresById].filter(([wineId]) => itemsById.has(wineId)).map(([wineId, scores]) => ({wineId, scores}))
+		const axes = axisTexts.map(({axis}) => axis)
 		const items = combineScores(candidates, axes, q.weights)
 			.slice(0, q.limit)
 			.map(({wineId, score, scores: {overall, ...aspectScores}}) => ({

@@ -1,4 +1,4 @@
-export interface ProtectedResourceMetadata {
+interface ProtectedResourceMetadata {
 	resource: string
 	authorization_servers: string[]
 	scopes_supported: string[]

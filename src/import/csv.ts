@@ -76,9 +76,9 @@ export function parseCsv(text: string): string[][] {
 }
 
 /**
- * posts CSV を読み、ヘッダが写像表の 35 カラムと完全一致（不足・余分・順序違いなし）することを
- * 照合してから、カラム名をキーとする行の配列を返す。一致しない入力は受け付けない（research D8）。
- * 末尾の空フィールドが省略された行は空文字で補い、35 を超える行は形式不正とする。
+ * posts CSV を読み、ヘッダが写像表のカラム（POSTS_COLUMNS）と完全一致（不足・余分・順序違いなし）
+ * することを照合してから、カラム名をキーとする行の配列を返す。一致しない入力は受け付けない（research D8）。
+ * 末尾の空フィールドが省略された行は空文字で補い、カラム数を超える行は形式不正とする。
  */
 export function parsePostsCsv(text: string): PostsRow[] {
 	const rows = parseCsv(text)
@@ -90,12 +90,12 @@ export function parsePostsCsv(text: string): PostsRow[] {
 		const missing = expected.filter(column => !header.includes(column))
 		const extra = header.filter(column => !expected.includes(column))
 		const detail = [missing.length > 0 ? `不足: ${missing.join(", ")}` : null, extra.length > 0 ? `余分: ${extra.join(", ")}` : null, missing.length === 0 && extra.length === 0 ? "カラムの順序が写像表と違います" : null].filter(part => part !== null).join(" / ")
-		throw new CsvParseError(`ヘッダが写像表の 35 カラムと一致しません（${detail}）`)
+		throw new CsvParseError(`ヘッダが写像表の ${POSTS_COLUMNS.length} カラムと一致しません（${detail}）`)
 	}
 
 	return rows.slice(1).map((fields, index) => {
 		if (fields.length > POSTS_COLUMNS.length) {
-			throw new CsvParseError(`${index + 2} 行目のフィールド数が 35 を超えています（${fields.length} 件）`)
+			throw new CsvParseError(`${index + 2} 行目のフィールド数が ${POSTS_COLUMNS.length} を超えています（${fields.length} 件）`)
 		}
 		return Object.fromEntries(POSTS_COLUMNS.map((column, i) => [column, fields[i] ?? ""])) as PostsRow
 	})

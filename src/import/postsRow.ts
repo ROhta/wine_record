@@ -44,7 +44,7 @@ export const POSTS_COLUMNS = [
 	"メモ",
 ] as const
 
-export type PostsColumn = (typeof POSTS_COLUMNS)[number]
+type PostsColumn = (typeof POSTS_COLUMNS)[number]
 
 /** posts CSV の 1 行。35 カラム名をキーとする文字列レコード。 */
 export type PostsRow = Record<PostsColumn, string>
@@ -53,9 +53,9 @@ export type PostsRow = Record<PostsColumn, string>
  * 除外と推定色の判定表（specs/007-history-import/data-model.md、2026-12-27 オーナー決定で確定）。
  * ワイン以外の 2 件はインポート対象に含めない。スタイル「不明」のワイン 6 件は推定色で対象化する。
  */
-export const NON_WINE_NAMES: ReadonlySet<string> = new Set(["ワイン以外の飲料", "alcohol free drink (not wine)"])
+const NON_WINE_NAMES: ReadonlySet<string> = new Set(["ワイン以外の飲料", "alcohol free drink (not wine)"])
 
-export const INFERRED_COLOR_BY_NAME: ReadonlyMap<string, WineColor> = new Map<string, WineColor>([
+const INFERRED_COLOR_BY_NAME: ReadonlyMap<string, WineColor> = new Map<string, WineColor>([
 	["Romio Chianti", "red"],
 	["Tokaji Aszú 5 Puttonyos", "white"],
 	["Laseda Cava Brut", "white"],
@@ -69,7 +69,7 @@ export const INFERRED_COLOR_BY_NAME: ReadonlyMap<string, WineColor> = new Map<st
  * target の input は validateRecordInput へそのまま渡せる記録入力（投稿日時 → recordedAt と
  * wineId の設定は計画生成側の責務）。inferredColor が非 null の行は推定色で保存され style は未入力。
  */
-export type PostsRowClassification = {kind: "target"; input: Record<string, unknown>; inferredColor: WineColor | null} | {kind: "excluded"; name: string; reason: string} | {kind: "error"; name: string; errors: FieldError[]}
+type PostsRowClassification = {kind: "target"; input: Record<string, unknown>; inferredColor: WineColor | null} | {kind: "excluded"; name: string; reason: string} | {kind: "error"; name: string; errors: FieldError[]}
 
 /** スタイル日本語ラベル → WineStyle。 */
 const STYLE_BY_LABEL: ReadonlyMap<string, WineStyle> = new Map(Object.entries(WINE_STYLE_LABELS).map(([style, label]) => [label, style as WineStyle]))
