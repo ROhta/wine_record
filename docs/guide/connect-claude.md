@@ -4,33 +4,18 @@
 
 接続に必要なのは MCP URL の登録とログイン・同意だけで、接続元ごとのアプリケーション登録や client_id / secret の手入力は不要。クライアントは Protected Resource Metadata（RFC 9728）から認可サーバーを発見し、CIMD（Client ID Metadata Document）または DCR（Dynamic Client Registration）で自動登録する。
 
-## 接続手順（クライアント別）
+## 接続手順
 
-共通の接続先 URL: `https://wine-record-rohta.vercel.app/mcp`
+1. 下表のメニューから上記の本番 URL を登録する。
+2. 表示される WorkOS AuthKit のログイン画面でログインし、同意する（認可フローは PKCE）。
+3. 接続完了。client_id / secret 等の資格情報の手入力は不要。
 
-### claude.ai
-
-1. 設定 → コネクタ → カスタムコネクタを追加し、上記 URL を登録する。
-2. 表示される WorkOS AuthKit のログイン画面でログインし、同意する。
-3. 接続完了。Advanced settings への client_id / secret 入力は不要。
-
-### ChatGPT
-
-1. 設定 → コネクタ（または MCP サーバー追加）で上記 URL を登録する。
-2. WorkOS AuthKit のログイン画面でログインし、同意する。
-3. 接続完了。資格情報の手入力は不要。
-
-### Muse
-
-1. カスタム接続で上記 URL を登録する（DCR で自動登録される）。
-2. WorkOS AuthKit のログイン画面でログインし、同意する。
-3. 接続完了。資格情報の手入力は不要。
-
-### その他の CIMD / DCR 対応クライアント
-
-1. リモート MCP サーバーとして上記 URL を登録する。
-2. クライアントが CIMD / DCR で自動登録し、認可フロー（PKCE）を開始する。
-3. WorkOS AuthKit のログイン画面でログインし、同意すれば接続完了。
+| クライアント | 登録メニュー |
+| --- | --- |
+| claude.ai | 設定 → コネクタ → カスタムコネクタを追加（Advanced settings への入力も不要） |
+| ChatGPT | 設定 → コネクタ（または MCP サーバー追加） |
+| Muse | カスタム接続（DCR で自動登録される） |
+| その他の CIMD / DCR 対応クライアント | リモート MCP サーバーとして登録 |
 
 CIMD / DCR のどちらにも対応しないクライアントは、事前登録なしでは接続できない。
 

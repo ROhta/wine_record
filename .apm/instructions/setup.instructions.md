@@ -5,24 +5,13 @@ applyTo: "**/{mise.toml,package.json,tsconfig.json,vite.config.ts,.env.example,*
 
 # 環境構築・開発
 
-詳細は [`docs/guide/getting-started.md`](../../docs/guide/getting-started.md)。要点のみ:
+起動手順・スクリプト一覧は [`docs/guide/getting-started.md`](../../docs/guide/getting-started.md) が正本。ここにはエージェント固有の事項のみ記す。
 
 ## 前提
 
 - ツールの導入とバージョン管理は toolchain ルール、lint・整形・型チェックは vite-plus ルールに従う（どちらも `ROhta/apm-config` から配信）。
 - 必要アカウント: [Upstash](https://upstash.com/)（Vector）、本番ホスティング [Vercel](https://vercel.com/)、Terraform バックエンド [HCP Terraform](https://cloud.hashicorp.com/)。
-
-## ローカル起動
-
-```bash
-mise trust && mise install   # node / pnpm / terraform / apm を導入
-pnpm install
-cp .env.example .env   # UPSTASH_VECTOR_REST_URL / _TOKEN を設定（画像ストレージ変数は US3 用・任意）
-pnpm dev               # vpx --watch（既定 :3000）
-```
-
-- 埋め込みインデックスは `BAAI/bge-m3`（dense・1024 次元）で作成しておく。
-- `OAUTH_*` 未設定なら認証 OFF で起動する。claude.ai から OAuth 付きで使う手順は [`docs/guide/connect-claude.md`](../../docs/guide/connect-claude.md)。
+- `OAUTH_*` 未設定なら認証 OFF で起動する。OAuth 付きで使う手順は [`docs/guide/connect-claude.md`](../../docs/guide/connect-claude.md)。
 
 ## 品質ゲート（コミット前・CI と同一）
 
