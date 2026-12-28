@@ -3,6 +3,7 @@ import {createRecordWine} from "../../src/tools/recordWine.js"
 import {makeRecordWineDeps, makeServerDeps} from "../fixtures/deps.js"
 import {connectClient, textOf} from "../fixtures/mcp.js"
 import {makeFakeStore} from "../fixtures/vectorStore.js"
+import {makeFakeImageStore} from "../fixtures/imageStore.js"
 
 const args = {name: "Chablis", color: "white", vintage: "2020", appearanceTerms: ["澄んだ"], aromaTerms: ["閉じている"], tasteTerms: ["軽い"]}
 
@@ -68,6 +69,39 @@ describe("record_wine imageBase64 契約", () => {
 		expect((res.structuredContent as {imageWarning: string}).imageWarning).toBeTruthy()
 		expect(res.structuredContent).not.toHaveProperty("imageUrl")
 		expect(upserts.find(u => u.namespace === "overall")?.item.metadata["imageUrl"]).toBeNull()
+	})
+
+	it("許可ベース URL が空の場合はアップロードせず欠落通知付きで保存する", async () => {
+		const {store, upserts} = makeFakeStore()
+		const imageStore = makeFakeImageStore()
+		const result = await createRecordWine({...makeRecordWineDeps(store, imageStore), allowedImageBaseUrl: ""})({...args, imageBase64})
+		expect(result.ok).toBe(true)
+		if (result.ok) {
+			expect(result.imageWarning).toContain("許可ベース URL が未設定")
+			expect(result).not.toHaveProperty("imageUrl")
+		}
+		expect(imageStore.puts).toHaveLength(0)
+		expect(upserts.find(u => u.namespace === "overall")?.item.metadata["imageUrl"]).toBeNull()
+	})
+
+	it("同一画像の並行記録で put が上書き拒否されても保存済みとして扱う", async () => {
+		const {store, upserts} = makeFakeStore()
+		const fake = makeFakeImageStore()
+		// head の後に並行記録が保存し、put が上書き拒否される状況を再現する
+		const racingStore = {
+			...fake.store,
+			put: async (pathname: string, bytes: Buffer, contentType: "image/jpeg" | "image/png" | "image/webp") => {
+				fake.images.set(pathname, {bytes: Buffer.from(bytes), contentType})
+				throw new Error("blob already exists")
+			},
+		}
+		const result = await createRecordWine({...makeRecordWineDeps(store, fake), imageStore: racingStore})({...args, imageBase64})
+		expect(result.ok).toBe(true)
+		if (result.ok) {
+			expect(result.imageWarning).toBeUndefined()
+			expect(result.imageUrl).toMatch(/^https:\/\/img\.example\.com\/images\/[0-9a-f]{64}\.jpg$/)
+		}
+		expect(upserts.find(u => u.namespace === "overall")?.item.metadata["imageUrl"]).toBe(result.ok ? result.imageUrl : null)
 	})
 
 	it("記録検証エラー時はアップロードも保存もしない", async () => {

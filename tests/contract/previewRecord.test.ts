@@ -78,7 +78,8 @@ describe("preview_record 画像契約", () => {
 		const {deps, upserts, imageStore} = makeServerDeps()
 		const res = await (await connectClient(deps)).callTool({name: "preview_record", arguments: {name: "Chablis", color: "white", imageBase64}})
 		expect(res.isError).toBeFalsy()
-		expect(textOf(res)).toContain("base64 添付（JPEG")
+		expect(textOf(res)).toContain("base64 添付（JPEG、1 KiB）")
+		expect(res.structuredContent).toMatchObject({image: {contentType: "image/jpeg", sizeBytes: jpeg.length}})
 		expect(textOf(res)).not.toContain(imageBase64)
 		expect(JSON.stringify(res.structuredContent)).not.toContain(imageBase64)
 		expect(upserts).toHaveLength(0)
@@ -94,6 +95,17 @@ describe("preview_record 画像契約", () => {
 			arguments: {name: "Chablis", color: "white", imageBase64, imageUrl: `https://img.example.com/images/${"d".repeat(64)}.jpg`},
 		})
 		expect(res.isError).toBe(true)
+	})
+
+	it.each([
+		["サイズ超過", Buffer.concat([jpeg, Buffer.alloc(1024 * 1024)]).toString("base64")],
+		["非画像", Buffer.from("hello").toString("base64")],
+	])("検証（%s）は record と同一経路で効く", async (_label, bad) => {
+		const {deps, upserts, imageStore} = makeServerDeps()
+		const res = await (await connectClient(deps)).callTool({name: "preview_record", arguments: {name: "Chablis", color: "white", imageBase64: bad}})
+		expect(res).toMatchObject({isError: true, structuredContent: {errors: [{field: "imageBase64"}]}})
+		expect(upserts).toHaveLength(0)
+		expect(imageStore.puts).toHaveLength(0)
 	})
 
 	it("imageUrl 指定時は従来どおり URL が表示される", async () => {

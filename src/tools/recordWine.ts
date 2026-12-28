@@ -30,10 +30,18 @@ export function createRecordWine({taxonomy, store, allowedImageBaseUrl, imageSto
 		if (validated.image !== null) {
 			if (imageStore === null) {
 				imageWarning = "画像ストアが未設定のため、ラベル画像は保存されませんでした"
+			} else if (allowedImageBaseUrl === "") {
+				// 空ベースから相対 URL を生成して保存しない（get_upload_url と同じ判定）
+				imageWarning = "画像の許可ベース URL が未設定のため、ラベル画像は保存されませんでした"
 			} else {
 				try {
 					if ((await imageStore.head(validated.image.pathname)) === null) {
-						await imageStore.put(validated.image.pathname, validated.image.bytes, validated.image.contentType)
+						try {
+							await imageStore.put(validated.image.pathname, validated.image.bytes, validated.image.contentType)
+						} catch (e) {
+							// 同一画像の並行記録が先に保存した場合、上書き拒否でも保存済みとして扱う
+							if ((await imageStore.head(validated.image.pathname)) === null) throw e
+						}
 					}
 					imageUrl = imageUrlFromBase(allowedImageBaseUrl, validated.image.pathname)
 				} catch (e) {
