@@ -25,7 +25,7 @@ pnpm dev                     # vpx --watch で起動（既定 :3000）
 
 - mise はシェルで有効化（`mise activate` を rc に追加）するか、各コマンドを `mise exec -- <cmd>` で実行する。
 - Linux/WSL では pnpm（Node SEA バイナリ）が `libatomic.so.1` を要求することがある（`sudo apt-get install -y libatomic1`）。CI の ubuntu-latest は標準装備で不要。
-- `.env` は **Upstash の 2 変数だけ**設定すれば画像なしの記録・検索は動く。ラベル画像を保存するには Blob 変数（`BLOB_STORE_ID` / `BLOB_READ_WRITE_TOKEN`）も設定する。埋め込みインデックスの要件は [`.env.example`](../../.env.example) を正本とする。
+- `.env` は **Upstash の 2 変数だけ**設定すれば画像なしの記録・検索は動く。ラベル画像を保存するには Blob 変数（`BLOB_STORE_ID` / `BLOB_READ_WRITE_TOKEN`）に加え、配信ベース URL の設定も必要（`IMAGE_BASE_URL`（実際に到達できる https オリジン配下、query・fragment なし）か、`OAUTH_AUDIENCE` のどちらか。どちらも無いと許可ベース URL が空になり、画像は保存されない）。埋め込みインデックスの要件は [`.env.example`](../../.env.example) を正本とする。
 
 ## スクリプト
 

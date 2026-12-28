@@ -34,7 +34,7 @@ wine_record は、ラベル写真からワインを記録するリモート MCP 
 ### 3. HTTP 層
 
 - [Helmet](https://helmetjs.github.io/) でセキュアヘッダを既定で付与します（`app.use(helmet())`）。
-- **レート制限**: `/mcp` と `GET /images/:file` に `express-rate-limit` で **100 リクエスト / 15 分**（IP 単位）を適用しています。
+- **レート制限**: `/mcp` と `GET /images/:file` に `express-rate-limit` で **100 リクエスト / 15 分**（IP 単位・インスタンス単位。共有ストアを使わないためカウンターはインスタンス間で共有されず、本番全体の上限ではない）を適用しています。
 - 通信は HTTPS（Vercel）で、サーバーはステートレス（Streamable HTTP）です。
 
 ### 4. シークレット・資格情報の管理

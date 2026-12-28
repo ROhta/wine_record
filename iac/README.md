@@ -34,10 +34,13 @@ wine-record の Vercel プロジェクト設定を宣言的に管理する。Ter
 
 ## 初回適用（import 済み。再構築時のみ必要）
 
-既存プロジェクトは import 済みのため、通常は不要。再構築時は `cd iac && terraform init` のうえ、create ではなく import する:
+既存プロジェクトは import 済みのため、通常は不要。再構築時は、まず HCP Terraform の以前の state（state version）を復元できないか確認する。復元できない場合は `cd iac && terraform init` のうえ、管理対象の全リソース（プロジェクト・Blob ストア・接続）を create ではなく import する。プロジェクトだけを import すると、既存 Blob ストアと接続が state に戻らず、次の plan で新規作成の差分になる:
 
 ```sh
 terraform import vercel_project.wine_record team_YR2EVOhud8379Uz429mo0SDG/prj_a1grVcVSZU8K0OGwTi2eNOb8YpkA
+# <store_id>（store_…）と <connection_id>（spc_…）は Vercel ダッシュボード等で既存ストア・接続の ID を確認して置き換える
+terraform import vercel_blob_store.labels team_YR2EVOhud8379Uz429mo0SDG/<store_id>
+terraform import vercel_blob_project_connection.labels team_YR2EVOhud8379Uz429mo0SDG/<store_id>/<connection_id>
 ```
 
 その後 `terraform plan` で差分を確認してから `apply` する。意図しない差分（自動検出される build_command / install_command 等）が出た場合は、既存設定に合わせて `main.tf` に明示するか、差分を受容できるか確認すること。
