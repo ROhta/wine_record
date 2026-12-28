@@ -1,5 +1,7 @@
 # ワイン記録アプリ — 設計ドキュメント
 
+> **歴史的記録**（2026-06-17 のブレインストーミング成果物）。現行の正本は [`docs/guide/mcp-tools.md`](../guide/mcp-tools.md) と [`specs/`](../../specs/) であり、本文の構成・ツール名・UI 前提は現行実装と異なる場合がある。
+
 - 日付: 2026-06-17
 - ステータス: 承認済み（ブレインストーミング成果物）
 - 次工程: speckit（`/speckit.constitution` → `/speckit.specify` → `/speckit.plan` → `/speckit.tasks`）
