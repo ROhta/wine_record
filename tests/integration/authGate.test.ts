@@ -50,11 +50,11 @@ describe("認証ゲート", () => {
 		expect(await res.json()).toEqual({status: "ok"})
 	})
 
-	it("有効トークンなら initialize/tools/list を通過し 5 ツールが見える", async () => {
+	it("有効トークンなら initialize/tools/list を通過し 6 ツールが見える", async () => {
 		await using app = startApp()
 		const client = await connect(app.base)
 		const tools = await client.listTools()
-		expect(tools.tools.map(t => t.name).toSorted()).toEqual(["get_jsa_taxonomy", "get_upload_url", "preview_record", "record_wine", "search_wines"])
+		expect(tools.tools.map(t => t.name).toSorted()).toEqual(["get_jsa_taxonomy", "get_label_image", "get_upload_url", "preview_record", "record_wine", "search_wines"])
 		await client.close()
 	})
 
