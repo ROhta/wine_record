@@ -186,8 +186,8 @@ Cache-Control）、存在しない画像とパス形不正の 404。`get_label_i
 **依存**: Phase 1〜4 完了後。T022 のコード化は Phase 1 完了後でも着手できるが、apply と実機確認は
 全 Phase のマージと再デプロイ後。
 
-- [ ] T022 `iac/main.tf` に `vercel_blob_store`（private、region `iad1`、ストア名は候補 `wine-record-labels`）と `vercel_blob_project_connection`（`auth_mode = "oidc"`、Production のみ）を追加する。正確な属性名と生成環境変数名は provider ドキュメントで確認し、plan 出力で差分が想定どおり（ストア作成 + 接続のみ、既存リソースに差分なし）であることを確認する（research D9、contracts/image-storage.md）。**apply はオーナー確認後**
-- [ ] T023 （条件付き）spec 001 スパイクで作成した Blob ストアが残っている場合のみ、import するか新規作成するかを plan 結果とオーナー確認で決め、結果を contracts/image-storage.md へ追記する。残っていなければ実施しない
+- [x] T022 `iac/main.tf` に `vercel_blob_store`（private、region `iad1`、ストア名は候補 `wine-record-labels`）と `vercel_blob_project_connection`（`auth_mode = "oidc"`、Production のみ）を追加する。正確な属性名と生成環境変数名は provider ドキュメントで確認し、plan 出力で差分が想定どおり（ストア作成 + 接続のみ、既存リソースに差分なし）であることを確認する（research D9、contracts/image-storage.md）。**apply はオーナー確認後**
+- [x] T023 （条件付き）spec 001 スパイクで作成した Blob ストアが残っている場合のみ、import するか新規作成するかを plan 結果とオーナー確認で決め、結果を contracts/image-storage.md へ追記する。残っていなければ実施しない
 - [ ] T024 apply 後の確認: `terraform plan` が差分なしであること、Production に `BLOB_STORE_ID` が設定され画像機能が有効になること、Preview では画像機能が無効（ツールが未設定エラーを返し、base64 付き記録は欠落通知付きで成立）であること、再デプロイ後に未認証 `POST /mcp` 401 と PRM が従来どおりであることを確認する。`R2_PUBLIC_BASE_URL` が Vercel 側に設定されていれば削除する（contracts/image-storage.md）
 - [ ] T025 実機確認（署名 URL 経路・Muse）: ラベル写真の sha256 とサイズを計算し `get_upload_url` → `curl -X PUT` でアップロード → 返された `imageUrl` 付きで記録を保存 → 検索結果の `imageUrl` から `get_label_image` と `GET /images`（認証付き）の両方で取得しバイト一致を確認する。同じ画像で再度 `get_upload_url` すると `alreadyUploaded` になること、期限切れ URL への PUT と 2 回目の PUT が拒否されることを確認する（US1 / US3、SC-001 / SC-003、quickstart 実機 1）
 - [ ] T026 実機確認（base64 経路・claude.ai / ChatGPT）: 各チャットから圧縮済みラベル画像付きで記録を保存し、検索と `get_label_image` で画像が表示できることを確認する。上限超過の画像では圧縮案内が返り基本記録が成立することを確認する（US2 / US4、SC-001 / SC-003、quickstart 実機 2）。クライアント側の操作が必要な箇所はオーナーに依頼する
