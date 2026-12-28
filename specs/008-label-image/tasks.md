@@ -78,16 +78,16 @@ Phase 4 完了時点で「Preview / ローカル（画像機能無効）でも�
 
 ### テスト（★先行）
 
-- [ ] T001 [P] [US2] `tests/unit/imageInput.test.ts` を新規作成する（quickstart 1）: JPEG / PNG / WebP のマジックバイト判定、非画像・切り詰めデータ・SVG / HEIC 相当バイト列の拒否、不正 base64 の拒否、デコード後 1 MiB 超過の拒否（上限と圧縮案内を含むエラー）、sha256 と pathname 導出（同一バイト列 → 同一 `labels/<sha256>.<ext>`、形式ごとの拡張子）、`get_upload_url` 入力検証（contentType 3 形式以外・sha256 64 桁小文字 hex 以外・sizeBytes 1 未満 / 5 MiB 超過の拒否）、`imageUrl` から pathname への逆変換（形が合わないものは対象外）★先行・失敗を確認
-- [ ] T002 [P] [US5] config のテストを追加する（quickstart 7、既存の config テストがあればそこへ、無ければ新規）: `IMAGE_BASE_URL` 上書きが優先されること、無ければ `OAUTH_AUDIENCE` オリジン + `/images` が許可ベースになること、どちらも無い環境では許可ベースが空でどの `imageUrl` も受理しないこと、`BLOB_STORE_ID` または `BLOB_READ_WRITE_TOKEN` の有無で `blobEnabled` が決まること、`R2_PUBLIC_BASE_URL` を読まないこと ★先行・失敗を確認
+- [x] T001 [P] [US2] `tests/unit/imageInput.test.ts` を新規作成する（quickstart 1）: JPEG / PNG / WebP のマジックバイト判定、非画像・切り詰めデータ・SVG / HEIC 相当バイト列の拒否、不正 base64 の拒否、デコード後 1 MiB 超過の拒否（上限と圧縮案内を含むエラー）、sha256 と pathname 導出（同一バイト列 → 同一 `labels/<sha256>.<ext>`、形式ごとの拡張子）、`get_upload_url` 入力検証（contentType 3 形式以外・sha256 64 桁小文字 hex 以外・sizeBytes 1 未満 / 5 MiB 超過の拒否）、`imageUrl` から pathname への逆変換（形が合わないものは対象外）★先行・失敗を確認
+- [x] T002 [P] [US5] config のテストを追加する（quickstart 7、既存の config テストがあればそこへ、無ければ新規）: `IMAGE_BASE_URL` 上書きが優先されること、無ければ `OAUTH_AUDIENCE` オリジン + `/images` が許可ベースになること、どちらも無い環境では許可ベースが空でどの `imageUrl` も受理しないこと、`BLOB_STORE_ID` または `BLOB_READ_WRITE_TOKEN` の有無で `blobEnabled` が決まること、`R2_PUBLIC_BASE_URL` を読まないこと ★先行・失敗を確認
 
 ### 実装
 
-- [ ] T003 [P] `src/domain/imageInput.ts` を新規作成する: 許可形式（JPEG / PNG / WebP）と拡張子・contentType の対応表、マジックバイト判定、base64 検証（接頭辞なし・不正拒否・デコード後 1 MiB 上限）、sha256 計算と pathname 導出、`get_upload_url` 入力検証、`imageUrl` → pathname 逆変換。上限値（署名 URL 5 MiB / base64 1 MiB / 返却 2 MiB）は定数として一箇所に置く（data-model.md、research D3/D4/D5）
-- [ ] T004 [P] `tests/fixtures/imageStore.ts` にフェイク `ImageStore` を用意する: head / put / get / presign の振る舞いをメモリ上で再現し、存在確認・保存・取得・署名条件の記録と、障害の模擬（put / presign の失敗注入）ができる形にする。Phase 2〜4 の契約・結合テストはこのフェイクを使う
-- [ ] T005 `src/storage/imageStore.ts` を新規作成する: `ImageStore` インターフェース（head / put / get（ストリーム）/ presign）と `@vercel/blob` 実装（`issueSignedToken` + `presignUrl` で単一 pathname・put のみ・5 分・`maximumSizeInBytes` 5 MiB・`allowedContentTypes` 申告 1 形式・`allowOverwrite: false`、`get(pathname, {access: 'private'})`）。SDK 応答は戻り型で受け、`any` を使わない。認証情報は環境変数経由のみで、ログ・応答に出さない（FR-008）。`@vercel/blob` を devDependencies から dependencies へ移動する（D9）
-- [ ] T006 `src/config.ts` を変更する: `R2_PUBLIC_BASE_URL` を廃止し、`imageBaseUrl`（`IMAGE_BASE_URL` 上書き → audience オリジン + `/images` → 空文字）と `blobEnabled`（`BLOB_STORE_ID` / `BLOB_READ_WRITE_TOKEN` の有無）を追加する（data-model.md「設定（Config）への追加」、D6/D9）。`.env.example` の該当記述も追随させる
-- [ ] T007 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。T001・T002 が緑になり、既存テストに回帰がないこと（quickstart 8）
+- [x] T003 [P] `src/domain/imageInput.ts` を新規作成する: 許可形式（JPEG / PNG / WebP）と拡張子・contentType の対応表、マジックバイト判定、base64 検証（接頭辞なし・不正拒否・デコード後 1 MiB 上限）、sha256 計算と pathname 導出、`get_upload_url` 入力検証、`imageUrl` → pathname 逆変換。上限値（署名 URL 5 MiB / base64 1 MiB / 返却 2 MiB）は定数として一箇所に置く（data-model.md、research D3/D4/D5）
+- [x] T004 [P] `tests/fixtures/imageStore.ts` にフェイク `ImageStore` を用意する: head / put / get / presign の振る舞いをメモリ上で再現し、存在確認・保存・取得・署名条件の記録と、障害の模擬（put / presign の失敗注入）ができる形にする。Phase 2〜4 の契約・結合テストはこのフェイクを使う
+- [x] T005 `src/storage/imageStore.ts` を新規作成する: `ImageStore` インターフェース（head / put / get（ストリーム）/ presign）と `@vercel/blob` 実装（`issueSignedToken` + `presignUrl` で単一 pathname・put のみ・5 分・`maximumSizeInBytes` 5 MiB・`allowedContentTypes` 申告 1 形式・`allowOverwrite: false`、`get(pathname, {access: 'private'})`）。SDK 応答は戻り型で受け、`any` を使わない。認証情報は環境変数経由のみで、ログ・応答に出さない（FR-008）。`@vercel/blob` を devDependencies から dependencies へ移動する（D9）
+- [x] T006 `src/config.ts` を変更する: `R2_PUBLIC_BASE_URL` を廃止し、`imageBaseUrl`（`IMAGE_BASE_URL` 上書き → audience オリジン + `/images` → 空文字）と `blobEnabled`（`BLOB_STORE_ID` / `BLOB_READ_WRITE_TOKEN` の有無）を追加する（data-model.md「設定（Config）への追加」、D6/D9）。`.env.example` の該当記述も追随させる
+- [x] T007 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。T001・T002 が緑になり、既存テストに回帰がないこと（quickstart 8）
 
 **チェックポイント**: Phase 1 完了 = 画像検証の純粋処理とストレージ抽象が決定的・テスト可能な形で存在し、既存ツール契約は不変
 

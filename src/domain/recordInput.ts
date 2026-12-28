@@ -1,4 +1,5 @@
 import {convertAromaDescriptors} from "./aromaDictionary.js"
+import {isAllowedImageUrl} from "./imageInput.js"
 import {FieldReader, asRecord, cleanOptionalString, isOmitted, type Result} from "./fieldReader.js"
 import {normalizeRegion} from "./region.js"
 import {STAGE_LABELS, TASTE_STAGE_AXES, UNKNOWN_STAGE_LABEL, convertTasteStage, type TasteStageAxis} from "./stageConversion.js"
@@ -8,14 +9,6 @@ import {WINE_STYLE_LIST, deriveColorFromStyle, parseWineStyle, type GrapeVariety
 export type ValidatedRecord = Omit<WineRecord, "wineId" | "recordedAt">
 
 export type ValidationResult = Result<{value: ValidatedRecord; unconverted: UnconvertedConversion[]}>
-
-/** 前方一致では `https://img.example.com.evil.com/` を通すため、ホストの完全一致とパスの境界で判定する。 */
-function isAllowedImageUrl(rawUrl: string, allowedBaseUrl: string): boolean {
-	const url = URL.parse(rawUrl)
-	const base = URL.parse(allowedBaseUrl)
-	const withSlash = (path: string): string => (path.endsWith("/") ? path : `${path}/`)
-	return url !== null && base !== null && url.protocol === "https:" && url.host === base.host && withSlash(url.pathname).startsWith(withSlash(base.pathname))
-}
 
 function parseDate(raw: unknown): string | null {
 	if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null
