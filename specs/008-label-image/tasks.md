@@ -286,9 +286,17 @@ Phase ごとに独立にマージ可能な PR とする。
 - T024: HCP plan-only run `run-xbzzCFsdAwrMfGNS` で差分なし（0 add / 0 change / 0 destroy）。
   Production デプロイ後に 6 ツール（`get_upload_url` / `get_label_image` 含む）を確認し、
   未認証 `POST /mcp` 401 と PRM（WorkOS issuer）が従来どおりであることを確認。
-  Preview は Blob 接続が Production のみであることを Terraform 宣言で担保
-  （Preview の認可が旧 Auth0 のためツール実行レベルの未設定エラー確認は未実施）。
-  `R2_PUBLIC_BASE_URL` はコードから参照されなくなった。Vercel 側の残存有無は未確認。
+  Preview は Blob 接続が Production のみであることを Terraform 宣言で担保。
+  `R2_PUBLIC_BASE_URL` はコードから参照されなくなった。
+  追記（2026-12-28、レビュー指摘対応）: HCP plan-only run `run-4dPSSC3cicM1Lo5U` で
+  data source（`vercel_project` / `vercel_blob_stores`）を読み、Vercel 側の実状態を実測した。
+  `R2_PUBLIC_BASE_URL` はプロジェクトの環境変数に存在せず、削除不要だった。
+  `BLOB_STORE_ID` の対象は `production` のみで、Preview には生成されていない。
+  Preview デプロイメント（PR #242）の PRM は旧 Auth0 issuer を指しており、
+  Preview の認可が旧 Auth0 のままのためツール実行レベルの未設定エラー確認はできない。
+  ただし `BLOB_STORE_ID` が Preview に無いことと、ストア未接続環境では
+  `get_upload_url` が未設定エラー・base64 付き記録が欠落通知付き成立になることは
+  自動テストで担保済みであり、この組み合わせで T024 の Preview 無効を確認したものとする。
 - T025: 署名 URL 経路で PUT 200 → 検証用記録 `72ac19ca-cc64-4b90-81b0-83055272ccdf` 保存 →
   検索・`get_label_image`・認証付き `GET /images` の全経路でバイト一致。
   再発行は `alreadyUploaded: true`、2 回目 PUT は 400 で拒否。期限切れ PUT 拒否も確認。
@@ -297,5 +305,8 @@ Phase ごとに独立にマージ可能な PR とする。
   ただしデコード後約 1.5 MiB 超では JSON 上限 2 MB に先に当たり HTTP 413 となり案内が出ない。
 - T026: claude.ai / ChatGPT 実機はオーナー操作が必要なため未実施。
 - T027: 認証なし `GET /images` 401、private blob 直接 URL 403、画像なし既存記録は
-  `imageUrl: null` で従来どおり検索可能。Blob 使用量は検証画像 4 件で約 17 KB
-  （無料枠 1 GB に対し無視できる水準。ダッシュボード実測は未実施）。
+  `imageUrl: null` で従来どおり検索可能。
+  追記（2026-12-28、レビュー指摘対応）: 上記 HCP plan-only run の
+  `vercel_blob_stores` data source でストア実状態を実測した。ストアは
+  `wine-record-labels`（private、`iad1`、available）のみで、ファイル 4 件・
+  16,712 バイト。無料枠 1 GB に対し約 0.002% で、通常利用で枠を圧迫しない見通し。

@@ -32,7 +32,7 @@
 
 - 署名 URL 経路（シェルを持つエージェント向け）: 画像の sha256・サイズ・形式を申告して `get_upload_url` を呼び、返された `uploadUrl` へ 5 分以内に 1 回だけ PUT する（上限 5 MiB、JPEG / PNG / WebP のみ）。既に保存済みの画像では `alreadyUploaded: true` が返り URL は発行されない。PUT 後、返された `imageUrl` を `record_wine` に渡して記録する
 - base64 経路（claude.ai / ChatGPT 等のチャット向け）: `record_wine` / `preview_record` の任意入力 `imageBase64` に画像を載せる（デコード後上限 1 MiB、推奨 200 KiB 以下・長辺 1024px 程度、JPEG / PNG / WebP のみ。HEIC は JPEG へ変換）。`imageUrl` との同時指定は不可。preview では形式とサイズのみ表示され base64 本体は返らない
-- アップロードに失敗した場合も記録自体は画像なしで成立し、応答に `imageWarning`（欠落通知）が付く。検証エラー（上限超過・非画像等）では保存されない
+- base64 経路でアップロードに失敗した場合も記録自体は画像なしで成立し、応答に `imageWarning`（欠落通知）が付く。検証エラー（上限超過・非画像等）では保存されない。署名 URL 経路ではサーバーが PUT の結果を確認しないため `imageWarning` は付かない。PUT が成功した後にのみ `imageUrl` を記録に渡し、PUT が失敗した場合は `imageUrl` を渡さず画像なしで記録する
 - `get_label_image` は `imageUrl` を渡すと画像を返す（返却上限 2 MiB。超過時は認証付き HTTP ルートでの取得を案内する）
 - 画像機能は Production のみ有効。Preview 等ストア未接続の環境では `get_upload_url` が未設定エラーを返し、base64 付き記録は欠落通知付きで成立する
 
