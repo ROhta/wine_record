@@ -1,5 +1,5 @@
 import {convertAromaDescriptors} from "./aromaDictionary.js"
-import {isAllowedImageUrl} from "./imageInput.js"
+import {decodeBase64Image, isAllowedImageUrl, type DecodedImage} from "./imageInput.js"
 import {FieldReader, asRecord, cleanOptionalString, isOmitted, type Result} from "./fieldReader.js"
 import {normalizeRegion} from "./region.js"
 import {STAGE_LABELS, TASTE_STAGE_AXES, UNKNOWN_STAGE_LABEL, convertTasteStage, type TasteStageAxis} from "./stageConversion.js"
@@ -8,7 +8,8 @@ import {WINE_STYLE_LIST, deriveColorFromStyle, parseWineStyle, type GrapeVariety
 
 export type ValidatedRecord = Omit<WineRecord, "wineId" | "recordedAt">
 
-export type ValidationResult = Result<{value: ValidatedRecord; unconverted: UnconvertedConversion[]}>
+/** imageBase64 の検証結果。preview 表示と record 時のアップロードに使う（base64 本体は含めない形で表示する）。 */
+export type ValidationResult = Result<{value: ValidatedRecord; unconverted: UnconvertedConversion[]; image: DecodedImage | null}>
 
 function parseDate(raw: unknown): string | null {
 	if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null
@@ -93,6 +94,16 @@ export function validateRecordInput(input: unknown, taxonomy: ExpressionTaxonomy
 	const stages = readTasteStages(reader)
 	const aromaDescriptors = reader.optional("aromaDescriptors", "香りの自由記述は文字列の配列で指定してください", v => (Array.isArray(v) && v.every(x => typeof x === "string") ? v : null)) ?? []
 	const imageUrl = reader.optional("imageUrl", "許可された画像ストレージの https URL のみ指定できます", v => (typeof v === "string" && isAllowedImageUrl(v, allowedImageBaseUrl) ? v : null))
+	let image: DecodedImage | null = null
+	if (!isOmitted(raw["imageBase64"])) {
+		if (!isOmitted(raw["imageUrl"])) {
+			reader.fail("imageBase64", "imageUrl と imageBase64 は同時指定できません")
+		} else {
+			const decoded = decodeBase64Image(raw["imageBase64"])
+			if (decoded.ok) image = decoded
+			else errors.push(...decoded.errors)
+		}
+	}
 
 	if (errors.length > 0 || name === null || color === null) return {ok: false, errors}
 
@@ -113,6 +124,7 @@ export function validateRecordInput(input: unknown, taxonomy: ExpressionTaxonomy
 	return {
 		ok: true,
 		unconverted,
+		image,
 		value: {
 			name,
 			color,

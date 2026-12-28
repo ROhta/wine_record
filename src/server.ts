@@ -67,7 +67,8 @@ const recordWineInputSchema = {
 		.array(z.union([z.string(), z.object({subcategory: z.string(), term: z.string()})]))
 		.optional()
 		.describe("味わいの表現（JSA 語彙内のみ。文字列、またはサブカテゴリを特定する {subcategory, term} 形式）"),
-	imageUrl: text.describe("ラベル画像 URL（自ストレージの https のみ・任意）"),
+	imageUrl: text.describe("ラベル画像 URL（自ストレージの https のみ・任意。get_upload_url で取得したもの）"),
+	imageBase64: text.describe("ラベル画像の base64（任意・接頭辞なし）。デコード後 1 MiB 以下、JPEG / PNG / WebP のみ（HEIC は JPEG へ変換）。" + "長辺 1024px 程度・200 KiB 以下への圧縮を推奨。imageUrl と同時指定不可。保存時にアップロードし、失敗時は画像なしで記録して imageWarning を返す"),
 	style: text.describe("スタイル（任意）: red / white / rose / sparkling-white / sparkling-rose / sparkling-red / fortified / flavored"),
 	grapeVarieties: z
 		.array(z.object({nameEn: text, nameJa: text}))
@@ -130,8 +131,8 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 			inputSchema: recordWineInputSchema,
 		},
 		async args =>
-			respond(await deps.recordWine(args), ({wineId, recordedAt}) => {
-				const data = {wineId, recordedAt}
+			respond(await deps.recordWine(args), ({wineId, recordedAt, imageUrl, imageWarning}) => {
+				const data = {wineId, recordedAt, ...(imageUrl === undefined ? {} : {imageUrl}), ...(imageWarning === undefined ? {} : {imageWarning})}
 				return {lines: [JSON.stringify(data)], data}
 			}),
 	)
@@ -144,7 +145,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 			inputSchema: recordWineInputSchema,
 		},
 		args =>
-			respond(deps.previewRecord(args), ({value: p, unconverted}) => ({
+			respond(deps.previewRecord(args), ({value: p, unconverted, image}) => ({
 				lines: [
 					"以下の内容で保存します。誤りがあれば修正を指示してください。承認する場合のみ record_wine を呼びます。",
 					`名前: ${withAlt(p.name, p.nameAlt)}`,
@@ -164,11 +165,11 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 					...EXPRESSION_CATEGORIES.map(c => `${AXIS_LABELS[c]}: ${orDash(p[`${c}Terms`].join(", "))}`),
 					`感想: ${orDash(p.impression)}`,
 					`メモ: ${orDash(p.memo)}`,
-					`画像: ${orDash(p.imageUrl)}`,
+					`画像: ${image === null ? orDash(p.imageUrl) : `base64 添付（${{"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP"}[image.contentType]}、${Math.ceil(image.sizeBytes / 1024)} KiB）。保存時にアップロードします`}`,
 					...(unconverted.length > 0 ? ["未変換（JSA 語彙へ変換できず保存されません）:"] : []),
 					...unconverted.map(u => `- ${u.field}: ${u.value}（${u.reason === "superseded-by-explicit" ? "明示指定を優先" : "対応する JSA 語彙なし"}）`),
 				],
-				data: {preview: p, unconverted},
+				data: {preview: p, unconverted, ...(image === null ? {} : {image: {contentType: image.contentType, sizeBytes: image.sizeBytes}})},
 			})),
 	)
 
@@ -296,7 +297,7 @@ export function createApp(resolveContext: () => ServerContext): Express {
 		}
 
 	app.use(helmet())
-	app.use(express.json())
+	app.use(express.json({limit: "2mb"}))
 
 	app.get("/health", (_req, res) => {
 		res.json({status: "ok"})
@@ -349,7 +350,7 @@ function buildContext(config: Config): ServerContext {
 	const imageStore = config.blobEnabled ? createBlobImageStore() : null
 	return {
 		deps: {
-			recordWine: createRecordWine({...common, store, generateId: randomUUID, now: () => Temporal.Now.instant().toString({smallestUnit: "millisecond"})}),
+			recordWine: createRecordWine({...common, store, imageStore, generateId: randomUUID, now: () => Temporal.Now.instant().toString({smallestUnit: "millisecond"})}),
 			previewRecord: input => validateRecordInput(input, common.taxonomy, common.allowedImageBaseUrl),
 			getJsaTaxonomy: input => getJsaTaxonomy(input, JSA_TAXONOMY),
 			searchWines: createSearchWines({store}),

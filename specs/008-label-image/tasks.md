@@ -135,14 +135,14 @@ Phase 4 完了時点で「Preview / ローカル（画像機能無効）でも�
 
 ### テスト（★先行）
 
-- [ ] T012 [US2] [US4] [US5] `tests/contract/recordWine.test.ts` に `imageBase64` ケースを追加する（quickstart 3）: 正常保存（導出 `imageUrl` が記録に入り応答にも含まれること）、既存 pathname でのアップロード省略、アップロード失敗時の記録成立 + `imageWarning`（画像なし通常記録には出ないこと）、記録検証エラー時にアップロードも保存もしないこと（孤立 blob を作らない）、サイズ超過・非画像・不正 base64 の検証エラー（上限と圧縮案内を含むこと）、`imageUrl` と `imageBase64` 同時指定の拒否、ストア未設定時に欠落通知付きで記録が成立すること、画像パラメータなしの応答が従来の `{wineId, recordedAt}` と同一なこと ★先行・失敗を確認
-- [ ] T013 [P] [US2] [US5] `tests/contract/previewRecord.test.ts` に画像ケースを追加する（quickstart 4）: `imageBase64` 指定時に形式とバイト数のみ表示され、base64 本体がテキスト・structuredContent のどちらにも含まれないこと、検証（サイズ・形式・同時指定）が record と同一経路で効くこと、`imageUrl` 指定時は従来どおり URL が表示されること、画像なし preview が従来と同一なこと ★先行・失敗を確認
+- [x] T012 [US2] [US4] [US5] `tests/contract/recordWine.test.ts` に `imageBase64` ケースを追加する（quickstart 3）: 正常保存（導出 `imageUrl` が記録に入り応答にも含まれること）、既存 pathname でのアップロード省略、アップロード失敗時の記録成立 + `imageWarning`（画像なし通常記録には出ないこと）、記録検証エラー時にアップロードも保存もしないこと（孤立 blob を作らない）、サイズ超過・非画像・不正 base64 の検証エラー（上限と圧縮案内を含むこと）、`imageUrl` と `imageBase64` 同時指定の拒否、ストア未設定時に欠落通知付きで記録が成立すること、画像パラメータなしの応答が従来の `{wineId, recordedAt}` と同一なこと ★先行・失敗を確認
+- [x] T013 [P] [US2] [US5] `tests/contract/previewRecord.test.ts` に画像ケースを追加する（quickstart 4）: `imageBase64` 指定時に形式とバイト数のみ表示され、base64 本体がテキスト・structuredContent のどちらにも含まれないこと、検証（サイズ・形式・同時指定）が record と同一経路で効くこと、`imageUrl` 指定時は従来どおり URL が表示されること、画像なし preview が従来と同一なこと ★先行・失敗を確認
 
 ### 実装
 
-- [ ] T014 [US2] [US4] `src/tools/recordWine.ts` を変更する: `imageBase64` の検証（T003）→ アップロード（既存 pathname なら省略）→ 導出 `imageUrl` を入れて記録保存。アップロード失敗時は画像なしで保存し `imageWarning` を返す。成功応答は従来形に、画像保存時のみ `imageUrl`、欠落時のみ `imageWarning` を追加する（contracts/mcp-tools.md）。preview 側の表示変更（形式・サイズのみ）もここで合わせる
-- [ ] T015 [US2] `src/server.ts` の `record_wine` / `preview_record` 入力スキーマに `imageBase64` を追加し、説明文に上限 1 MiB・推奨 200 KiB 以下 / 長辺 1024px 程度・JPEG / PNG / WebP のみ（HEIC は JPEG へ変換）・`imageUrl` と同時指定不可を明記する（FR-003）。あわせて `express.json()` の上限を `/mcp` 用に 100 KB → 2 MB へ引き上げる（research D2）
-- [ ] T016 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。既存テストに回帰がないこと（quickstart 8、SC-004 の自動テスト分）
+- [x] T014 [US2] [US4] `src/tools/recordWine.ts` を変更する: `imageBase64` の検証（T003）→ アップロード（既存 pathname なら省略）→ 導出 `imageUrl` を入れて記録保存。アップロード失敗時は画像なしで保存し `imageWarning` を返す。成功応答は従来形に、画像保存時のみ `imageUrl`、欠落時のみ `imageWarning` を追加する（contracts/mcp-tools.md）。preview 側の表示変更（形式・サイズのみ）もここで合わせる
+- [x] T015 [US2] `src/server.ts` の `record_wine` / `preview_record` 入力スキーマに `imageBase64` を追加し、説明文に上限 1 MiB・推奨 200 KiB 以下 / 長辺 1024px 程度・JPEG / PNG / WebP のみ（HEIC は JPEG へ変換）・`imageUrl` と同時指定不可を明記する（FR-003）。あわせて `express.json()` の上限を `/mcp` 用に 100 KB → 2 MB へ引き上げる（research D2）
+- [x] T016 全ゲート（`pnpm run check && pnpm test && pnpm run build`）が緑であることを確認する。既存テストに回帰がないこと（quickstart 8、SC-004 の自動テスト分）
 
 **チェックポイント**: Phase 3 完了 = base64 経路とフォールバックがフェイクで検証済み。画像なしの既存フローは不変
 

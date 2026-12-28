@@ -32,7 +32,7 @@ const EMPTY = {
 
 describe("validateRecordInput", () => {
 	it("name と color だけで受理し、未入力は null / 空配列になる", () => {
-		expect(expectOk(validate({...white, imageUrl: null, drankPlace: "  "}))).toEqual({ok: true, value: {...white, ...EMPTY}, unconverted: []})
+		expect(expectOk(validate({...white, imageUrl: null, drankPlace: "  "}))).toEqual({ok: true, value: {...white, ...EMPTY}, unconverted: [], image: null})
 	})
 
 	it("全項目を正規化して受理する", () => {
