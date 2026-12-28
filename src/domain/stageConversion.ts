@@ -42,7 +42,7 @@ const CONVERSION_TABLE: Record<TasteStageAxis, Record<WineColor, ConversionCell>
 	},
 }
 
-export interface StageTerm {
+interface StageTerm {
 	category: ExpressionCategory
 	subcategory: string
 	term: string

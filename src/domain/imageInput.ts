@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto"
-import {FieldReader, type Result} from "./fieldReader.js"
+import {FieldReader, failResult, type Result} from "./fieldReader.js"
 
 /** 署名 URL 経路の上限（contracts/image-storage.md）。 */
 export const SIGNED_UPLOAD_MAX_BYTES = 5 * 1024 * 1024
@@ -15,7 +15,7 @@ export type ImageContentType = (typeof IMAGE_CONTENT_TYPES)[number]
 
 const EXTENSIONS: Record<ImageContentType, string> = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
-export function parseImageContentType(raw: unknown): ImageContentType | null {
+function parseImageContentType(raw: unknown): ImageContentType | null {
 	return IMAGE_CONTENT_TYPES.find(t => t === raw) ?? null
 }
 
@@ -36,8 +36,6 @@ export function imagePathname(sha256: string, contentType: ImageContentType): st
 export interface DecodedImage {
 	bytes: Buffer
 	contentType: ImageContentType
-	sizeBytes: number
-	sha256: string
 	pathname: string
 }
 
@@ -45,7 +43,7 @@ const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/
 
 /** `imageBase64` 入力を検証・デコードする。接頭辞なし・不正 base64・上限超過・非画像はエラー。 */
 export function decodeBase64Image(raw: unknown): Result<DecodedImage> {
-	const fail = (message: string): Result<DecodedImage> => ({ok: false, errors: [{field: "imageBase64", message}]})
+	const fail = (message: string): Result<DecodedImage> => failResult("imageBase64", message)
 	if (typeof raw !== "string" || raw === "" || raw.length % 4 !== 0 || !BASE64_PATTERN.test(raw)) {
 		return fail("imageBase64 は data URL 接頭辞なしの base64 文字列で指定してください")
 	}
@@ -58,27 +56,27 @@ export function decodeBase64Image(raw: unknown): Result<DecodedImage> {
 	const contentType = detectImageContentType(bytes)
 	if (contentType === null) return fail("画像形式を判定できません。JPEG / PNG / WebP のみ対応しています（HEIC は JPEG へ変換してください）")
 	const sha256 = createHash("sha256").update(bytes).digest("hex")
-	return {ok: true, bytes, contentType, sizeBytes: bytes.length, sha256, pathname: imagePathname(sha256, contentType)}
+	return {ok: true, bytes, contentType, pathname: imagePathname(sha256, contentType)}
 }
 
-export interface UploadGrantInput {
+interface UploadGrantInput {
 	contentType: ImageContentType
-	sha256: string
-	sizeBytes: number
 	pathname: string
 }
 
 /** `get_upload_url` 入力を検証する。 */
 export function validateUploadGrantInput(input: unknown): Result<UploadGrantInput> {
 	const reader = new FieldReader(input)
-	const contentType = reader.optional("contentType", `contentType は ${IMAGE_CONTENT_TYPES.join(" / ")} のいずれかです`, parseImageContentType)
-	if (contentType === null && reader.errors.length === 0) reader.fail("contentType", `contentType は ${IMAGE_CONTENT_TYPES.join(" / ")} のいずれかです`)
-	const sha256 = reader.optional("sha256", "sha256 は画像バイト列の sha256（64 桁小文字 hex）で指定してください", v => (typeof v === "string" && /^[0-9a-f]{64}$/.test(v) ? v : null))
-	if (sha256 === null && !reader.errors.some(e => e.field === "sha256")) reader.fail("sha256", "sha256 は画像バイト列の sha256（64 桁小文字 hex）で指定してください")
-	const sizeBytes = reader.optional("sizeBytes", `sizeBytes は 1 以上 ${SIGNED_UPLOAD_MAX_BYTES}（5 MiB）以下の整数で指定してください`, v => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= SIGNED_UPLOAD_MAX_BYTES ? v : null))
-	if (sizeBytes === null && !reader.errors.some(e => e.field === "sizeBytes")) reader.fail("sizeBytes", `sizeBytes は 1 以上 ${SIGNED_UPLOAD_MAX_BYTES}（5 MiB）以下の整数で指定してください`)
+	// 必須項目: 未入力（optional がエラーなしで null）も同じメッセージでエラーにする
+	const required = <T>(field: string, message: string, parse: (raw: unknown) => T | null): T | null => {
+		const value = reader.optional(field, message, parse)
+		return value === null && !reader.errors.some(e => e.field === field) ? reader.fail(field, message) : value
+	}
+	const contentType = required("contentType", `contentType は ${IMAGE_CONTENT_TYPES.join(" / ")} のいずれかです`, parseImageContentType)
+	const sha256 = required("sha256", "sha256 は画像バイト列の sha256（64 桁小文字 hex）で指定してください", v => (typeof v === "string" && /^[0-9a-f]{64}$/.test(v) ? v : null))
+	const sizeBytes = required("sizeBytes", `sizeBytes は 1 以上 ${SIGNED_UPLOAD_MAX_BYTES}（5 MiB）以下の整数で指定してください`, v => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= SIGNED_UPLOAD_MAX_BYTES ? v : null))
 	if (reader.errors.length > 0 || contentType === null || sha256 === null || sizeBytes === null) return {ok: false, errors: reader.errors}
-	return {ok: true, contentType, sha256, sizeBytes, pathname: imagePathname(sha256, contentType)}
+	return {ok: true, contentType, pathname: imagePathname(sha256, contentType)}
 }
 
 /** 前方一致では `https://img.example.com.evil.com/` を通すため、ホストの完全一致とパスの境界で判定する。 */
@@ -115,11 +113,4 @@ export function imageUrlToPathname(rawUrl: string, allowedBaseUrl: string): stri
 /** 配信ルートのパスパラメータ（`<sha256>.<ext>`）を pathname へ変換する。形が合わなければ null。 */
 export function imageFileToPathname(file: string): string | null {
 	return IMAGE_FILE_PATTERN.test(file) ? `labels/${file}` : null
-}
-
-export function contentTypeForPathname(pathname: string): ImageContentType | null {
-	if (pathname.endsWith(".jpg")) return "image/jpeg"
-	if (pathname.endsWith(".png")) return "image/png"
-	if (pathname.endsWith(".webp")) return "image/webp"
-	return null
 }

@@ -8,6 +8,11 @@ export interface FieldError {
 
 export type Result<T> = ({ok: true} & T) | {ok: false; errors: FieldError[]}
 
+/** 単一フィールドのエラーだけを持つ失敗 Result。 */
+export function failResult<T>(field: string, message: string): Result<T> {
+	return {ok: false, errors: [{field, message}]}
+}
+
 export function cleanOptionalString(v: unknown): string | null {
 	return (typeof v === "string" && v.trim()) || null
 }

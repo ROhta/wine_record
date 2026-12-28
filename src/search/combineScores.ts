@@ -2,7 +2,7 @@ import type {AxisWeights, SearchAxis} from "./searchQuery.js"
 
 export type AxisScores = Partial<Record<SearchAxis, number>>
 
-export interface ScoredWine {
+interface ScoredWine {
 	wineId: string
 	scores: AxisScores
 }

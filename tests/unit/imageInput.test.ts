@@ -30,12 +30,11 @@ describe("detectImageContentType", () => {
 })
 
 describe("decodeBase64Image", () => {
-	it("正常な base64 をデコードし、形式・sha256・pathname を導出する", () => {
+	it("正常な base64 をデコードし、形式と sha256 由来の pathname を導出する", () => {
 		const image = expectOk(decodeBase64Image(jpeg.toString("base64")))
 		expect(image.contentType).toBe("image/jpeg")
 		expect(image.bytes.equals(jpeg)).toBe(true)
-		expect(image.sizeBytes).toBe(jpeg.length)
-		expect(image.sha256).toBe(sha256Of(jpeg))
+		expect(image.bytes.length).toBe(jpeg.length)
 		expect(image.pathname).toBe(`labels/${sha256Of(jpeg)}.jpg`)
 	})
 
@@ -82,8 +81,6 @@ describe("validateUploadGrantInput", () => {
 	it("正常入力から pathname を導出する", () => {
 		expect(expectOk(validateUploadGrantInput({contentType: "image/png", sha256, sizeBytes: 1234}))).toMatchObject({
 			contentType: "image/png",
-			sha256,
-			sizeBytes: 1234,
 			pathname: `labels/${sha256}.png`,
 		})
 	})

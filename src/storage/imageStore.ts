@@ -1,12 +1,7 @@
 import {BlobNotFoundError, get, head, issueSignedToken, presignUrl, put} from "@vercel/blob"
 import {SIGNED_UPLOAD_MAX_BYTES, SIGNED_UPLOAD_TTL_SECONDS, type ImageContentType} from "../domain/imageInput.js"
 
-export interface StoredImageHead {
-	sizeBytes: number
-	contentType: string
-}
-
-export interface StoredImage {
+interface StoredImage {
 	stream: ReadableStream<Uint8Array>
 	contentType: string
 	sizeBytes: number
@@ -17,7 +12,7 @@ export interface PresignRequest {
 	contentType: ImageContentType
 }
 
-export interface PresignedUpload {
+interface PresignedUpload {
 	uploadUrl: string
 	expiresAt: string
 }
@@ -27,7 +22,8 @@ export interface PresignedUpload {
  * 認証情報は環境変数経由のみで、ログ・応答に出さない（FR-008）。
  */
 export interface ImageStore {
-	head(pathname: string): Promise<StoredImageHead | null>
+	/** 保存済みかどうかだけを返す（重複アップロードの回避用）。 */
+	exists(pathname: string): Promise<boolean>
 	put(pathname: string, bytes: Buffer, contentType: ImageContentType): Promise<void>
 	get(pathname: string): Promise<StoredImage | null>
 	presign(request: PresignRequest): Promise<PresignedUpload>
@@ -36,12 +32,12 @@ export interface ImageStore {
 /** Vercel Blob（private）実装。認証は OIDC（BLOB_STORE_ID）または BLOB_READ_WRITE_TOKEN を SDK が環境変数から読む。 */
 export function createBlobImageStore(now: () => number = Date.now): ImageStore {
 	return {
-		async head(pathname) {
+		async exists(pathname) {
 			try {
-				const result = await head(pathname)
-				return {sizeBytes: result.size, contentType: result.contentType}
+				await head(pathname)
+				return true
 			} catch (e) {
-				if (e instanceof BlobNotFoundError) return null
+				if (e instanceof BlobNotFoundError) return false
 				throw e
 			}
 		},

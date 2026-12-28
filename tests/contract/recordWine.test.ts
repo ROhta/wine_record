@@ -87,7 +87,7 @@ describe("record_wine imageBase64 契約", () => {
 	it("同一画像の並行記録で put が上書き拒否されても保存済みとして扱う", async () => {
 		const {store, upserts} = makeFakeStore()
 		const fake = makeFakeImageStore()
-		// head の後に並行記録が保存し、put が上書き拒否される状況を再現する
+		// exists の後に並行記録が保存し、put が上書き拒否される状況を再現する
 		const racingStore = {
 			...fake.store,
 			put: async (pathname: string, bytes: Buffer, contentType: "image/jpeg" | "image/png" | "image/webp") => {
