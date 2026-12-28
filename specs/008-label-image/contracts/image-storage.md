@@ -18,8 +18,11 @@
 - ストア名は `wine-record-labels`（`iac/main.tf` の `vercel_blob_store.labels`）。
 - spec 001 スパイクのストア `wine_record`（private、region `hnd1`、ファイル 0 件）が
   残っていることを 2026-12-28 の plan（data source `vercel_blob_stores`）で確認した。
-  region が関数リージョン `iad1` と異なるため、本仕様では新規ストアを作成する宣言とし、
-  旧ストアの扱い（削除するか残すか）は apply 前にオーナーが決める（tasks T023）。
+  region が関数リージョン `iad1` と異なるため、本仕様では新規ストアを作成する宣言とした。
+  オーナー判断で旧ストアは削除済み（2026-12-28、ファイル 0 件を再確認のうえ Terraform
+  import 経由で destroy。旧接続の残存環境変数 `BLOB_STORE_ID` /
+  `BLOB_WEBHOOK_PUBLIC_KEY` / `BLOB_READ_WRITE_TOKEN` も削除し、新ストア接続を
+  apply 済み。tasks T022・T023 完了）。
 - apply 後は `terraform plan` が差分なしになることを確認する。
 
 ## pathname と上限
