@@ -154,8 +154,10 @@ Claude には Duet のようなウィジェット描画ホストの場合もあ�
 
 ## 未決事項
 
-- base64 経路と署名 URL 経路それぞれのサイズ上限の具体値、許可形式（JPEG / PNG / WebP 等）、保存時の圧縮・縮小の有無。
-- 同一画像の重複排除を行うか（コンテンツハッシュによる同一視等）。
-- 孤立 blob（アップロード済みだが記録に紐づかなかったもの）の掃除方針。
-- 既存記録への画像の後付け・差し替えを本仕様に含めるか（新規記録時のみか）。
-- Blob ストアと環境変数の管理方法（Terraform で宣言できる範囲と、contracts への目標状態記録の切り分け）。
+いずれも plan（research D1〜D9）で決定済み。
+
+- サイズ上限・許可形式・圧縮: 署名 URL 経路 5 MiB、base64 経路デコード後 1 MiB（推奨 200 KiB 以下・長辺 1024px）、JPEG / PNG / WebP のみ、サーバー側圧縮なし（D1・D2）。
+- 重複排除: コンテンツハッシュ pathname（`labels/<sha256>.<ext>`）で同一視する（D4）。
+- 孤立 blob: 自動掃除なし。必要になった場合の手順は quickstart に記載（D7）。
+- 後付け・差し替え: 本仕様では新規記録のみ。vinica 履歴画像の後付けと一体で将来仕様へ（D8）。
+- Blob ストアと環境変数: Terraform の `vercel_blob_store` + `vercel_blob_project_connection`（OIDC、Production のみ）で宣言管理し、目標状態は contracts/image-storage.md に記録（D9）。
