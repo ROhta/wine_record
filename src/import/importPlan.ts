@@ -34,7 +34,7 @@ export function parseRecordedAt(postedAt: string): string | null {
 }
 
 /** 対象行。写像・検証済みの記録と、その行の未変換一覧を持つ。 */
-export interface ImportTarget {
+interface ImportTarget {
 	/** ヘッダ行を 1 とする CSV の行番号。 */
 	rowNumber: number
 	wineId: string

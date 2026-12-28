@@ -35,12 +35,12 @@ export function createRecordWine({taxonomy, store, allowedImageBaseUrl, imageSto
 				imageWarning = "画像の許可ベース URL が未設定のため、ラベル画像は保存されませんでした"
 			} else {
 				try {
-					if ((await imageStore.head(validated.image.pathname)) === null) {
+					if (!(await imageStore.exists(validated.image.pathname))) {
 						try {
 							await imageStore.put(validated.image.pathname, validated.image.bytes, validated.image.contentType)
 						} catch (e) {
 							// 同一画像の並行記録が先に保存した場合、上書き拒否でも保存済みとして扱う
-							if ((await imageStore.head(validated.image.pathname)) === null) throw e
+							if (!(await imageStore.exists(validated.image.pathname))) throw e
 						}
 					}
 					imageUrl = imageUrlFromBase(allowedImageBaseUrl, validated.image.pathname)

@@ -71,7 +71,7 @@ describe("get_label_image ストリーム解放と読み取り失敗", () => {
 			},
 		})
 		const store = {
-			head: () => Promise.resolve(null),
+			exists: () => Promise.resolve(false),
 			presign: () => Promise.reject(new Error("unused")),
 			put: () => Promise.reject(new Error("unused")),
 			get: () => Promise.resolve({stream, contentType: "image/jpeg", sizeBytes: LABEL_IMAGE_RETURN_MAX_BYTES + 1}),
@@ -88,7 +88,7 @@ describe("get_label_image ストリーム解放と読み取り失敗", () => {
 			},
 		})
 		const store = {
-			head: () => Promise.resolve(null),
+			exists: () => Promise.resolve(false),
 			presign: () => Promise.reject(new Error("unused")),
 			put: () => Promise.reject(new Error("unused")),
 			get: () => Promise.resolve({stream, contentType: "image/jpeg", sizeBytes: 10}),

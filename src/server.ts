@@ -12,11 +12,11 @@ import {buildProtectedResourceMetadata, buildWwwAuthenticate} from "./auth/prote
 import {createOAuthVerifier, type TokenVerifier} from "./auth/tokenVerifier.js"
 import {loadConfig, type Config} from "./config.js"
 import type {Result} from "./domain/fieldReader.js"
-import {imageFileToPathname} from "./domain/imageInput.js"
+import {IMAGE_CONTENT_TYPES, imageFileToPathname} from "./domain/imageInput.js"
 import {validateRecordInput, type ValidationResult} from "./domain/recordInput.js"
 import {regionToParts, type RegionPath} from "./domain/region.js"
 import {EXPRESSION_CATEGORIES, JSA_TAXONOMY} from "./domain/taxonomy.js"
-import {WINE_STYLE_LABELS} from "./domain/wineRecord.js"
+import {WINE_STYLE_LABELS, WINE_STYLE_LIST} from "./domain/wineRecord.js"
 import {SEARCH_AXES} from "./search/searchQuery.js"
 import {createSearchWines, type SearchResult} from "./search/searchWines.js"
 import {createBlobImageStore, type ImageStore} from "./storage/imageStore.js"
@@ -35,7 +35,7 @@ export interface McpServerDeps {
 	getLabelImage: (input: unknown) => Promise<GetLabelImageResult>
 }
 
-export interface AuthGate {
+interface AuthGate {
 	verify: TokenVerifier
 	issuerBaseUrl: string
 	audience: string
@@ -75,7 +75,7 @@ const recordWineInputSchema = {
 		.describe("味わいの表現（JSA 語彙内のみ。文字列、またはサブカテゴリを特定する {subcategory, term} 形式）"),
 	imageUrl: text.describe("ラベル画像 URL（自ストレージの https のみ・任意。get_upload_url で取得したもの）"),
 	imageBase64: text.describe("ラベル画像の base64（任意・接頭辞なし）。デコード後 1 MiB 以下、JPEG / PNG / WebP のみ（HEIC は JPEG へ変換）。" + "長辺 1024px 程度・200 KiB 以下への圧縮を推奨。imageUrl と同時指定不可。保存時にアップロードし、失敗時は画像なしで記録して imageWarning を返す"),
-	style: text.describe("スタイル（任意）: red / white / rose / sparkling-white / sparkling-rose / sparkling-red / fortified / flavored"),
+	style: text.describe(`スタイル（任意）: ${WINE_STYLE_LIST}`),
 	grapeVarieties: z
 		.array(z.object({nameEn: text, nameJa: text}))
 		.nullish()
@@ -171,11 +171,11 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 					...EXPRESSION_CATEGORIES.map(c => `${AXIS_LABELS[c]}: ${orDash(p[`${c}Terms`].join(", "))}`),
 					`感想: ${orDash(p.impression)}`,
 					`メモ: ${orDash(p.memo)}`,
-					`画像: ${image === null ? orDash(p.imageUrl) : `base64 添付（${{"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP"}[image.contentType]}、${Math.ceil(image.sizeBytes / 1024)} KiB）。保存時にアップロードします`}`,
+					`画像: ${image === null ? orDash(p.imageUrl) : `base64 添付（${{"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP"}[image.contentType]}、${Math.ceil(image.bytes.length / 1024)} KiB）。保存時にアップロードします`}`,
 					...(unconverted.length > 0 ? ["未変換（JSA 語彙へ変換できず保存されません）:"] : []),
 					...unconverted.map(u => `- ${u.field}: ${u.value}（${u.reason === "superseded-by-explicit" ? "明示指定を優先" : "対応する JSA 語彙なし"}）`),
 				],
-				data: {preview: p, unconverted, ...(image === null ? {} : {image: {contentType: image.contentType, sizeBytes: image.sizeBytes}})},
+				data: {preview: p, unconverted, ...(image === null ? {} : {image: {contentType: image.contentType, sizeBytes: image.bytes.length}})},
 			})),
 	)
 
@@ -225,7 +225,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 				vintage: z.union([z.number(), z.string()]).nullish().describe('ヴィンテージの絞り込み（収穫年 / "NV" / null・任意）'),
 				color: z.string().optional().describe('色の絞り込み（"white" または "red"・任意）'),
 				grapeVariety: z.string().optional().describe("品種の絞り込み（英名・日本語名と exact 一致・英名は大文字小文字無視・任意）"),
-				style: z.string().optional().describe("スタイルの絞り込み（red / white / rose / sparkling-white / sparkling-rose / sparkling-red / fortified / flavored・任意）"),
+				style: z.string().optional().describe(`スタイルの絞り込み（${WINE_STYLE_LIST}・任意）`),
 				minRating: z.number().optional().describe("評価下限（0〜5・評価なしの記録は除外・任意）"),
 				drankPlace: z.string().optional().describe("飲んだ場所の絞り込み（exact 一致・任意）"),
 				weights: z.object({appearance: z.number().optional(), aroma: z.number().optional(), taste: z.number().optional(), overall: z.number().optional()}).nullish().describe("観点と overall の重み（各 > 0・未指定は均等）"),
@@ -255,13 +255,16 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 			description:
 				"ラベル画像を直接アップロードするための短命（5 分・1 回のみ有効）署名 URL を発行する。" +
 				"シェルを持つエージェント向け。手順: (1) 画像の sha256 を計算する（例: shasum -a 256 label.jpg）。" +
-				"(2) contentType（image/jpeg / image/png / image/webp）・sha256（64 桁小文字 hex）・sizeBytes（5 MiB 以下）で本ツールを呼ぶ。" +
+				`(2) contentType（${IMAGE_CONTENT_TYPES.join(" / ")}）・sha256（64 桁小文字 hex）・sizeBytes（5 MiB 以下）で本ツールを呼ぶ。` +
 				'(3) 返された uploadUrl へ PUT する（例: curl -X PUT -H "Content-Type: image/jpeg" --data-binary @label.jpg "<uploadUrl>"）。' +
 				"(4) 返された imageUrl を record_wine の imageUrl に入れて記録する。" +
 				"alreadyUploaded が true の場合は同一画像が保存済みなので PUT を省略して imageUrl をそのまま使う。" +
 				"圧縮推奨: 長辺 1600px 程度。サイズ超過・形式不一致・期限切れの PUT は拒否される。",
 			inputSchema: {
-				contentType: z.string().optional().describe("image/jpeg / image/png / image/webp（必須）"),
+				contentType: z
+					.string()
+					.optional()
+					.describe(`${IMAGE_CONTENT_TYPES.join(" / ")}（必須）`),
 				sha256: z.string().optional().describe("画像バイト列の sha256（64 桁小文字 hex・必須）"),
 				sizeBytes: z.number().optional().describe("画像サイズ（バイト・1 以上 5 MiB 以下・必須）"),
 			},
@@ -304,6 +307,16 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
 function bearerMatches(header: string | undefined, secret: string): boolean {
 	const digest = (v: string): Buffer => createHash("sha256").update(v).digest()
 	return timingSafeEqual(digest(header ?? ""), digest(`Bearer ${secret}`))
+}
+
+/** ルートごとに別インスタンスを作る（制限カウンタを共有しない）。 */
+const createRateLimit = (): RequestHandler => rateLimit({windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: true, legacyHeaders: false})
+
+/** 認証が有効でトークンが無効なら 401 を返して true。認証 OFF・有効なトークンでは false。 */
+async function rejectIfUnauthorized(auth: AuthGate | null | undefined, req: Request, res: Response): Promise<boolean> {
+	if (!auth || (await auth.verify(req))) return false
+	res.status(401).set("WWW-Authenticate", buildWwwAuthenticate(auth.audience)).json({error: "unauthorized"})
+	return true
 }
 
 /** `resolveContext` はリクエストごとに呼ぶ。設定が壊れていても /health は 200 を返す。 */
@@ -354,9 +367,9 @@ export function createApp(resolveContext: () => ServerContext): Express {
 
 	app.get(
 		"/images/:file",
-		rateLimit({windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: true, legacyHeaders: false}),
+		createRateLimit(),
 		withContext(async ({auth, images}, req, res) => {
-			if (auth && !(await auth.verify(req))) return res.status(401).set("WWW-Authenticate", buildWwwAuthenticate(auth.audience)).json({error: "unauthorized"})
+			if (await rejectIfUnauthorized(auth, req, res)) return
 			const file = req.params["file"]
 			const pathname = imageFileToPathname(typeof file === "string" ? file : "")
 			if (pathname === null || !images?.imageStore) return res.status(404).json({error: "not_found"})
@@ -387,9 +400,9 @@ export function createApp(resolveContext: () => ServerContext): Express {
 
 	app.post(
 		"/mcp",
-		rateLimit({windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: true, legacyHeaders: false}),
+		createRateLimit(),
 		withContext(async ({deps, auth}, req, res) => {
-			if (auth && !(await auth.verify(req))) return res.status(401).set("WWW-Authenticate", buildWwwAuthenticate(auth.audience)).json({error: "unauthorized"})
+			if (await rejectIfUnauthorized(auth, req, res)) return
 			const server = createMcpServer(deps)
 			const transport = new StreamableHTTPServerTransport({sessionIdGenerator: undefined})
 			res.on("close", () => {

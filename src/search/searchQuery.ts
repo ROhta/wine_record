@@ -21,7 +21,7 @@ export interface SearchQuery extends Record<SearchAxis, string | null> {
 	limit: number
 }
 
-export type SearchQueryResult = Result<{value: SearchQuery}>
+type SearchQueryResult = Result<{value: SearchQuery}>
 
 export function validateSearchQuery(input: unknown): SearchQueryResult {
 	const reader = new FieldReader(input)

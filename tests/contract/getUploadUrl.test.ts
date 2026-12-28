@@ -47,16 +47,16 @@ describe("get_upload_url 契約", () => {
 		expect(fake.presigns).toHaveLength(0)
 	})
 
-	it("許可ベース未設定では head / presign の前にエラー", async () => {
+	it("許可ベース未設定では exists / presign の前にエラー", async () => {
 		const fake = makeFakeImageStore({[`labels/${sha256}.jpg`]: {bytes: jpeg, contentType: "image/jpeg"}})
-		const head = vi.spyOn(fake.store, "head")
+		const exists = vi.spyOn(fake.store, "exists")
 		const result = await createGetUploadUrl({imageStore: fake.store, imageBaseUrl: ""})(args)
 		expect(result.ok).toBe(false)
 		if (!result.ok) {
 			expect(result.errors[0]?.field).toBe("imageBaseUrl")
 			expect(result.errors[0]?.message).toContain("画像なし")
 		}
-		expect(head).not.toHaveBeenCalled()
+		expect(exists).not.toHaveBeenCalled()
 		expect(fake.presigns).toHaveLength(0)
 	})
 

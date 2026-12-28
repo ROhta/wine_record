@@ -2,10 +2,10 @@ import {EXPRESSION_CATEGORIES, type ExpressionCategory} from "../domain/taxonomy
 import {buildAspectUpserts, buildOverallUpsert} from "../storage/recordMapping.js"
 import type {Namespace, UpsertItem, VectorStore} from "../storage/vectorStore.js"
 import type {ImportPlan, ImportRowError} from "./importPlan.js"
-import {unconvertedByRecordFromPlan, writeImportReport, type ImportReport} from "./report.js"
+import {buildPlanReport, executedAtFrom, writeImportReport, type ImportReport} from "./report.js"
 
 /** namespace ごとのバッチ件数（research D6）。 */
-export const IMPORT_BATCH_SIZE = 100
+const IMPORT_BATCH_SIZE = 100
 
 /** 検証エラーありの計画を apply / probe が拒否した。書き込みも既存照合も行っていない。 */
 export class ImportValidationError extends Error {
@@ -18,20 +18,41 @@ export class ImportValidationError extends Error {
 	}
 }
 
-/** 書き込み途中の恒常的失敗（またはリトライ上限到達）で停止した。そこまでのレポートを持つ。保存完了後のレポート書き出し失敗でも、保存結果を持つレポートを載せて投げる。 */
-export class ImportApplyError extends Error {
+/** そこまでのレポートを持つ実行失敗の共通基底。サブクラスは名前とメッセージだけを持つ。 */
+abstract class ImportReportError extends Error {
 	readonly report: ImportReport
 	override readonly cause: unknown
 
-	constructor(report: ImportReport, cause: unknown) {
-		super(`インポートが途中で失敗しました: ${report.failure ?? "不明なエラー"}。再実行すれば不足分だけが入ります`)
-		this.name = "ImportApplyError"
+	constructor(name: string, message: string, report: ImportReport, cause: unknown) {
+		super(message)
+		this.name = name
 		this.report = report
 		this.cause = cause
 	}
 }
 
-export interface ImportRetryOptions {
+/** 書き込み途中の恒常的失敗（またはリトライ上限到達）で停止した。そこまでのレポートを持つ。保存完了後のレポート書き出し失敗でも、保存結果を持つレポートを載せて投げる。 */
+export class ImportApplyError extends ImportReportError {
+	constructor(report: ImportReport, cause: unknown) {
+		super("ImportApplyError", `インポートが途中で失敗しました: ${report.failure ?? "不明なエラー"}。再実行すれば不足分だけが入ります`, report, cause)
+	}
+}
+
+/** probe が失敗した（品種付き対象なし・保存失敗・復元不一致）。そこまでのレポートを持つ。 */
+export class ImportProbeError extends ImportReportError {
+	constructor(report: ImportReport, cause?: unknown) {
+		super("ImportProbeError", `probe が失敗しました: ${report.failure ?? "不明なエラー"}`, report, cause)
+	}
+}
+
+/** rollback の削除途中で停止した。そこまでのレポートを持つ。再実行すれば残りが消える。 */
+export class ImportRollbackError extends ImportReportError {
+	constructor(report: ImportReport, cause: unknown) {
+		super("ImportRollbackError", `rollback が途中で失敗しました: ${report.failure ?? "不明なエラー"}。再実行すれば残りが消えます`, report, cause)
+	}
+}
+
+interface ImportRetryOptions {
 	/** 429 / 5xx の最大リトライ回数（初回を除く）。既定 5。 */
 	maxRetries?: number
 	/** 指数バックオフの初回待ち時間（ms）。既定 500。以降 2 倍ずつ。 */
@@ -40,11 +61,31 @@ export interface ImportRetryOptions {
 	sleep?: (ms: number) => Promise<void>
 }
 
+/** 整数オプションの検証。範囲外は RangeError（メッセージは従来どおり）。 */
+function requireInteger(name: string, value: number, min: number): number {
+	if (!Number.isInteger(value) || value < min) throw new RangeError(`${name} は ${min} 以上の整数でなければなりません: ${value}`)
+	return value
+}
+
+/** 非負の数値オプションの検証。範囲外は RangeError（メッセージは従来どおり）。 */
+function requireNonNegative(name: string, value: number): number {
+	if (!Number.isFinite(value) || value < 0) throw new RangeError(`${name} は 0 以上の数でなければなりません: ${value}`)
+	return value
+}
+
+/** バッチ件数の解決（既定 IMPORT_BATCH_SIZE）と検証。 */
+function resolveBatchSize(batchSize: number | undefined): number {
+	return requireInteger("batchSize", batchSize ?? IMPORT_BATCH_SIZE, 1)
+}
+
+/** 既定の sleep（setTimeout）。テストでは options.sleep で差し替える。 */
+const defaultSleep = (ms: number): Promise<void> => new Promise<void>(resolve => setTimeout(resolve, ms))
+
 /**
  * 429 / 5xx かどうか。Upstash SDK は HTTP ステータスをエラーオブジェクトに残さず
  * メッセージに含める場合があるため、status プロパティとメッセージの両方を見る。
  */
-export function isRetryableImportError(error: unknown): boolean {
+function isRetryableImportError(error: unknown): boolean {
 	if (typeof error === "object" && error !== null) {
 		for (const key of ["status", "statusCode"] as const) {
 			const value = (error as Record<string, unknown>)[key]
@@ -61,11 +102,9 @@ export function isRetryableImportError(error: unknown): boolean {
 
 /** 429 / 5xx を指数バックオフでリトライする。恒常的失敗はそのまま投げる。 */
 export async function withImportRetry<T>(operation: () => Promise<T>, options: ImportRetryOptions = {}): Promise<T> {
-	const maxRetries = options.maxRetries ?? 5
-	const baseDelayMs = options.baseDelayMs ?? 500
-	if (!Number.isInteger(maxRetries) || maxRetries < 0) throw new RangeError(`maxRetries は 0 以上の整数でなければなりません: ${maxRetries}`)
-	if (!Number.isFinite(baseDelayMs) || baseDelayMs < 0) throw new RangeError(`baseDelayMs は 0 以上の数でなければなりません: ${baseDelayMs}`)
-	const sleep = options.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)))
+	const maxRetries = requireInteger("maxRetries", options.maxRetries ?? 5, 0)
+	const baseDelayMs = requireNonNegative("baseDelayMs", options.baseDelayMs ?? 500)
+	const sleep = options.sleep ?? defaultSleep
 	for (let attempt = 0; ; attempt += 1) {
 		try {
 			return await operation()
@@ -87,8 +126,7 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
  * dry-run のスキップ見込み照合（Phase 4）でも使う。
  */
 export async function findExistingIds(store: VectorStore, namespace: Namespace, ids: readonly string[], options: ImportRetryOptions & {batchSize?: number} = {}): Promise<Set<string>> {
-	const batchSize = options.batchSize ?? IMPORT_BATCH_SIZE
-	if (!Number.isInteger(batchSize) || batchSize < 1) throw new RangeError(`batchSize は 1 以上の整数でなければなりません: ${batchSize}`)
+	const batchSize = resolveBatchSize(options.batchSize)
 	const existing = new Set<string>()
 	for (const batch of chunk(ids, batchSize)) {
 		const fetched = await withImportRetry(() => store.fetch(namespace, batch), options)
@@ -97,17 +135,43 @@ export async function findExistingIds(store: VectorStore, namespace: Namespace, 
 	return existing
 }
 
-export interface ApplyImportOptions extends ImportRetryOptions {
+/** apply / probe / rollback 共通の実行オプション。 */
+interface ImportRunOptions extends ImportRetryOptions {
 	store: VectorStore
-	plan: ImportPlan
-	/** 入力 CSV の sha256（レポートに記録する）。 */
-	inputSha256: string
-	/** 指定時は成功・途中失敗のどちらでもレポート JSON を書き出す。 */
+	/** 指定時はレポート JSON を書き出す（書き出すタイミングはモードによる）。 */
 	reportPath?: string
 	/** テスト用の差し替え口。既定は現在時刻（UTC ISO 8601）。 */
 	now?: () => string
+}
+
+/**
+ * `options.now` をメソッド呼び出しのまま包む。関数だけ取り出すと、メソッドとして
+ * 渡された `now` の `this`（= options）が失われるため（従来の `options.now?.()` と同じ）。
+ */
+function nowOf(options: ImportRunOptions): () => string | undefined {
+	return () => options.now?.()
+}
+
+/** 計画を入力とする apply / probe 共通のオプション。 */
+interface PlanImportOptions extends ImportRunOptions {
+	plan: ImportPlan
+	/** 入力 CSV の sha256（レポートに記録する）。 */
+	inputSha256: string
+}
+
+interface ApplyImportOptions extends PlanImportOptions {
 	/** namespace ごとのバッチ件数。既定 100（research D6）。 */
 	batchSize?: number
+}
+
+/** 失敗レポートを書き出す。書き出し失敗で本来の失敗を覆い隠さない（レポート自体は例外に載る）。 */
+async function writeFailureReport(path: string | undefined, report: ImportReport): Promise<void> {
+	if (path === undefined) return
+	try {
+		await writeImportReport(path, report)
+	} catch {
+		// 握りつぶす
+	}
 }
 
 /**
@@ -123,8 +187,7 @@ export async function applyImport(options: ApplyImportOptions): Promise<ImportRe
 	const {store, plan} = options
 	if (plan.errors.length > 0) throw new ImportValidationError(plan.errors)
 
-	const batchSize = options.batchSize ?? IMPORT_BATCH_SIZE
-	if (!Number.isInteger(batchSize) || batchSize < 1) throw new RangeError(`batchSize は 1 以上の整数でなければなりません: ${batchSize}`)
+	const batchSize = resolveBatchSize(options.batchSize)
 	const savedIds: string[] = []
 	const skippedIds: string[] = []
 	/** 補完が必要な観点と、補完が完了した観点（記録ごと）。 */
@@ -138,29 +201,19 @@ export async function applyImport(options: ApplyImportOptions): Promise<ImportRe
 				return needed !== undefined && needed.size > 0 && [...needed].every(ns => repairDone.get(target.wineId)?.has(ns) === true)
 			})
 			.map(target => target.wineId)
-		return {
+		return buildPlanReport({
 			mode: "apply",
-			executedAt: options.now?.() ?? Temporal.Now.instant().toString({smallestUnit: "millisecond"}),
+			plan,
 			inputSha256: options.inputSha256,
-			counts: {
-				input: plan.inputCount,
-				targets: plan.targets.length,
-				saved: savedIds.length,
-				skipped: skippedIds.length,
-				repaired: repairedIds.length,
-				excluded: plan.excluded.length,
-				errors: plan.errors.length,
-			},
+			now: nowOf(options),
+			saved: savedIds.length,
+			skipped: skippedIds.length,
+			repaired: repairedIds.length,
 			savedIds: [...savedIds],
 			skippedIds: [...skippedIds],
 			repairedIds,
-			excluded: plan.excluded,
-			errors: plan.errors,
-			unconvertedSummary: plan.unconvertedSummary,
-			unconvertedByRecord: unconvertedByRecordFromPlan(plan),
-			inferredColors: plan.inferredColors,
 			failure,
-		}
+		})
 	}
 
 	try {
@@ -179,20 +232,20 @@ export async function applyImport(options: ApplyImportOptions): Promise<ImportRe
 		const pushAspect = (namespace: ExpressionCategory, item: UpsertItem): void => {
 			aspectItems.get(namespace)?.push(item)
 		}
+		// 観点別 upsert は既存記録ごとに 1 回だけ組み立てる
+		const existingAspects = existingTargets.map(target => ({target, aspects: buildAspectUpserts(target.record)}))
 		for (const category of EXPRESSION_CATEGORIES) {
-			const needing = existingTargets.filter(t => buildAspectUpserts(t.record).some(a => a.namespace === category))
+			const needing = existingAspects.flatMap(({target, aspects}) => aspects.filter(a => a.namespace === category).map(a => ({target, item: a.item})))
 			if (needing.length === 0) continue
 			const existingAspect = await findExistingIds(
 				store,
 				category,
-				needing.map(t => t.wineId),
+				needing.map(({target}) => target.wineId),
 				{...options, batchSize},
 			)
-			for (const target of needing) {
+			for (const {target, item} of needing) {
 				if (existingAspect.has(target.wineId)) continue
-				const aspect = buildAspectUpserts(target.record).find(a => a.namespace === category)
-				if (aspect === undefined) continue
-				pushAspect(category, aspect.item)
+				pushAspect(category, item)
 				const needed = repairNeeded.get(target.wineId) ?? new Set<ExpressionCategory>()
 				needed.add(category)
 				repairNeeded.set(target.wineId, needed)
@@ -222,13 +275,7 @@ export async function applyImport(options: ApplyImportOptions): Promise<ImportRe
 		}
 	} catch (error) {
 		const report = buildReport(Error.isError(error) ? error.message : String(error))
-		if (options.reportPath !== undefined) {
-			try {
-				await writeImportReport(options.reportPath, report)
-			} catch {
-				// レポート書き出しの失敗で本来の失敗を覆い隠さない（レポート自体は例外に載る）
-			}
-		}
+		await writeFailureReport(options.reportPath, report)
 		throw new ImportApplyError(report, error)
 	}
 
@@ -246,57 +293,13 @@ export async function applyImport(options: ApplyImportOptions): Promise<ImportRe
 	return report
 }
 
-/** probe が失敗した（品種付き対象なし・保存失敗・復元不一致）。そこまでのレポートを持つ。 */
-export class ImportProbeError extends Error {
-	readonly report: ImportReport
-	override readonly cause: unknown
-
-	constructor(report: ImportReport, cause?: unknown) {
-		super(`probe が失敗しました: ${report.failure ?? "不明なエラー"}`)
-		this.name = "ImportProbeError"
-		this.report = report
-		this.cause = cause
-	}
-}
-
-/** rollback の削除途中で停止した。そこまでのレポートを持つ。再実行すれば残りが消える。 */
-export class ImportRollbackError extends Error {
-	readonly report: ImportReport
-	override readonly cause: unknown
-
-	constructor(report: ImportReport, cause: unknown) {
-		super(`rollback が途中で失敗しました: ${report.failure ?? "不明なエラー"}。再実行すれば残りが消えます`)
-		this.name = "ImportRollbackError"
-		this.report = report
-		this.cause = cause
-	}
-}
-
 /** 4 namespace 全て（overall が正本、残りは観点別）。削除・後始末の対象範囲。 */
 const ALL_NAMESPACES: readonly Namespace[] = ["overall", ...EXPRESSION_CATEGORIES]
 
 /** vinica- 接頭辞（research D1）。インポート分の判別はこれだけに依る。 */
 const IMPORT_ID_PREFIX = "vinica-"
 
-/** 失敗レポートを書き出す。書き出し失敗で本来の失敗を覆い隠さない（レポート自体は例外に載る）。 */
-async function writeFailureReport(path: string | undefined, report: ImportReport): Promise<void> {
-	if (path === undefined) return
-	try {
-		await writeImportReport(path, report)
-	} catch {
-		// 握りつぶす（apply の途中失敗と同じ扱い）
-	}
-}
-
-export interface ProbeImportOptions extends ImportRetryOptions {
-	store: VectorStore
-	plan: ImportPlan
-	/** 入力 CSV の sha256（レポートに記録する）。 */
-	inputSha256: string
-	/** 指定時は成功・失敗のどちらでもレポート JSON を書き出す。 */
-	reportPath?: string
-	/** テスト用の差し替え口。既定は現在時刻（UTC ISO 8601）。 */
-	now?: () => string
+interface ProbeImportOptions extends PlanImportOptions {
 	/** 復元確認の最大試行回数（結果整合性の遅延対策）。既定 5。 */
 	verifyMaxAttempts?: number
 	/** 復元確認のリトライ間隔（ms）。既定 1000。 */
@@ -330,38 +333,27 @@ function grapeVarietiesRestored(actual: unknown, expected: readonly {nameEn: str
 export async function probeImport(options: ProbeImportOptions): Promise<ImportReport> {
 	const {store, plan} = options
 	if (plan.errors.length > 0) throw new ImportValidationError(plan.errors, "probe")
-	const verifyMaxAttempts = options.verifyMaxAttempts ?? 5
-	const verifyDelayMs = options.verifyDelayMs ?? 1000
-	if (!Number.isInteger(verifyMaxAttempts) || verifyMaxAttempts < 1) throw new RangeError(`verifyMaxAttempts は 1 以上の整数でなければなりません: ${verifyMaxAttempts}`)
-	if (!Number.isFinite(verifyDelayMs) || verifyDelayMs < 0) throw new RangeError(`verifyDelayMs は 0 以上の数でなければなりません: ${verifyDelayMs}`)
-	const sleep = options.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)))
+	const verifyMaxAttempts = requireInteger("verifyMaxAttempts", options.verifyMaxAttempts ?? 5, 1)
+	const verifyDelayMs = requireNonNegative("verifyDelayMs", options.verifyDelayMs ?? 1000)
+	const sleep = options.sleep ?? defaultSleep
 
 	const target = plan.targets.find(t => t.record.grapeVarieties.length > 0)
 	let saved = false
 	let skipped = false
-	const buildReport = (failure: string | null): ImportReport => ({
-		mode: "probe",
-		executedAt: options.now?.() ?? Temporal.Now.instant().toString({smallestUnit: "millisecond"}),
-		inputSha256: options.inputSha256,
-		counts: {
-			input: plan.inputCount,
-			targets: plan.targets.length,
+	const buildReport = (failure: string | null): ImportReport =>
+		buildPlanReport({
+			mode: "probe",
+			plan,
+			inputSha256: options.inputSha256,
+			now: nowOf(options),
 			saved: saved && failure === null ? 1 : 0,
 			skipped: skipped ? 1 : 0,
 			repaired: 0,
-			excluded: plan.excluded.length,
-			errors: plan.errors.length,
-		},
-		savedIds: saved && failure === null && target !== undefined ? [target.wineId] : [],
-		skippedIds: skipped && target !== undefined ? [target.wineId] : [],
-		repairedIds: [],
-		excluded: plan.excluded,
-		errors: plan.errors,
-		unconvertedSummary: plan.unconvertedSummary,
-		unconvertedByRecord: unconvertedByRecordFromPlan(plan),
-		inferredColors: plan.inferredColors,
-		failure,
-	})
+			savedIds: saved && failure === null && target !== undefined ? [target.wineId] : [],
+			skippedIds: skipped && target !== undefined ? [target.wineId] : [],
+			repairedIds: [],
+			failure,
+		})
 	const fail = async (failure: string, cause?: unknown): Promise<never> => {
 		const report = buildReport(failure)
 		await writeFailureReport(options.reportPath, report)
@@ -381,6 +373,13 @@ export async function probeImport(options: ProbeImportOptions): Promise<ImportRe
 	}
 	skipped = existing.has(target.wineId)
 
+	/** 今回保存した分だけを後始末する。失敗時は失敗内容への追記文を返す（既存記録は消さない）。 */
+	const cleanupSuffix = async (): Promise<string> => {
+		if (skipped) return ""
+		const cleanupFailure = await deleteFromAllNamespaces(store, [target.wineId], options)
+		return cleanupFailure === null ? "" : `（後始末の削除も失敗: ${cleanupFailure}）`
+	}
+
 	if (!skipped) {
 		try {
 			await withImportRetry(() => store.upsertMany("overall", [buildOverallUpsert(target.record)]), options)
@@ -390,9 +389,8 @@ export async function probeImport(options: ProbeImportOptions): Promise<ImportRe
 				await withImportRetry(() => store.upsertMany(namespace, [item]), options)
 			}
 		} catch (error) {
-			const cleanupFailure = await deleteFromAllNamespaces(store, [target.wineId], options)
 			const detail = Error.isError(error) ? error.message : String(error)
-			return fail(cleanupFailure === null ? `保存に失敗しました: ${detail}` : `保存に失敗しました: ${detail}（後始末の削除も失敗: ${cleanupFailure}）`, error)
+			return fail(`保存に失敗しました: ${detail}${await cleanupSuffix()}`, error)
 		}
 	}
 
@@ -419,20 +417,14 @@ export async function probeImport(options: ProbeImportOptions): Promise<ImportRe
 			mismatch = `復元確認に失敗しました: ${Error.isError(error) ? error.message : String(error)}`
 			// 429 / 5xx は withImportRetry が吸収済み。恒常的失敗は繰り返しても直らない
 			if (attempt === verifyMaxAttempts || !isRetryableImportError(error)) {
-				if (!skipped) {
-					const cleanupFailure = await deleteFromAllNamespaces(store, [target.wineId], options)
-					if (cleanupFailure !== null) mismatch += `（後始末の削除も失敗: ${cleanupFailure}）`
-				}
+				mismatch += await cleanupSuffix()
 				return fail(mismatch, error)
 			}
 		}
 		if (attempt < verifyMaxAttempts) await sleep(verifyDelayMs)
 	}
 
-	if (!skipped) {
-		const cleanupFailure = await deleteFromAllNamespaces(store, [target.wineId], options)
-		if (cleanupFailure !== null) mismatch += `（後始末の削除も失敗: ${cleanupFailure}）`
-	}
+	mismatch += await cleanupSuffix()
 	return fail(mismatch)
 }
 
@@ -441,7 +433,7 @@ async function deleteFromAllNamespaces(store: VectorStore, ids: readonly string[
 	const failures: string[] = []
 	for (const namespace of ALL_NAMESPACES) {
 		try {
-			for (const batch of chunk(ids, options.batchSize ?? IMPORT_BATCH_SIZE)) {
+			for (const batch of chunk(ids, resolveBatchSize(options.batchSize))) {
 				await withImportRetry(() => store.deleteMany(namespace, batch), options)
 			}
 		} catch (error) {
@@ -451,14 +443,9 @@ async function deleteFromAllNamespaces(store: VectorStore, ids: readonly string[
 	return failures.length === 0 ? null : failures.join(" / ")
 }
 
-export interface RollbackImportOptions extends ImportRetryOptions {
-	store: VectorStore
+interface RollbackImportOptions extends ImportRunOptions {
 	/** 取り消し元のレポート。その savedIds のうち vinica- 接頭辞のものだけを削除する。 */
 	sourceReport: ImportReport
-	/** 指定時は削除前と完了・失敗時のどちらでもレポート JSON を書き出す。 */
-	reportPath?: string
-	/** テスト用の差し替え口。既定は現在時刻（UTC ISO 8601）。 */
-	now?: () => string
 	/** namespace ごとのバッチ件数。既定 100（research D6）。 */
 	batchSize?: number
 	/** vinica- 接頭辞を持たず対象から外した ID ごとの警告（CLI の表示用）。 */
@@ -480,8 +467,7 @@ export interface RollbackImportOptions extends ImportRetryOptions {
  */
 export async function rollbackImport(options: RollbackImportOptions): Promise<ImportReport> {
 	const {store, sourceReport} = options
-	const batchSize = options.batchSize ?? IMPORT_BATCH_SIZE
-	if (!Number.isInteger(batchSize) || batchSize < 1) throw new RangeError(`batchSize は 1 以上の整数でなければなりません: ${batchSize}`)
+	const batchSize = resolveBatchSize(options.batchSize)
 
 	const targetIds: string[] = []
 	const rejectedIds: string[] = []
@@ -496,7 +482,7 @@ export async function rollbackImport(options: RollbackImportOptions): Promise<Im
 
 	const buildReport = (failure: string | null): ImportReport => ({
 		mode: "rollback",
-		executedAt: options.now?.() ?? Temporal.Now.instant().toString({smallestUnit: "millisecond"}),
+		executedAt: executedAtFrom(nowOf(options)),
 		inputSha256: sourceReport.inputSha256,
 		counts: {
 			input: sourceReport.savedIds.length,

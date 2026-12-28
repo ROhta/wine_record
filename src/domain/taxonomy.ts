@@ -10,7 +10,7 @@ export function parseWineColor(raw: unknown): WineColor | null {
 export const EXPRESSION_CATEGORIES = ["appearance", "aroma", "taste"] as const
 export type ExpressionCategory = (typeof EXPRESSION_CATEGORIES)[number]
 
-export interface ExpressionSubcategory {
+interface ExpressionSubcategory {
 	name: string
 	/** 試験での選択用語数。参考情報で、検証には使わない。 */
 	selectCount: number

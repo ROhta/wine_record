@@ -2,7 +2,7 @@ import {FieldReader, type Result} from "../domain/fieldReader.js"
 import {EXPRESSION_CATEGORIES, parseWineColor, type ColorTaxonomy, type ExpressionTaxonomy, type WineColor} from "../domain/taxonomy.js"
 
 /** `category` を指定したときは、そのカテゴリのキーだけがある。 */
-export interface TaxonomyView extends Partial<ColorTaxonomy> {
+interface TaxonomyView extends Partial<ColorTaxonomy> {
 	color: WineColor
 	version: string
 }

@@ -15,7 +15,7 @@ import {unconvertedByRecordFromPlan, type ImportReport} from "./report.js"
  * ワイン以外の 2 件は除外で確定したため `--include-non-wine` は実装しない（未知オプションとして拒否）。
  */
 
-export const IMPORT_CLI_USAGE = [
+const IMPORT_CLI_USAGE = [
 	"使い方:",
 	"  pnpm run import:vinica -- <入力CSV>                     # dry-run（既定・書き込みなし）",
 	"  pnpm run import:vinica -- <入力CSV> --probe             # 実機確認（品種付き先頭1件の保存と復元確認）",
@@ -29,9 +29,9 @@ export const IMPORT_CLI_USAGE = [
 	"dry-run は認証情報なしで実行できる（ある場合は既存 ID と照合しスキップ見込みを表示する）。",
 ].join("\n")
 
-export type ImportCliMode = "dry-run" | "probe" | "apply" | "rollback"
+type ImportCliMode = "dry-run" | "probe" | "apply" | "rollback"
 
-export type ImportCliArgs = {mode: "dry-run" | "probe" | "apply"; inputPath: string; reportPath: string | undefined} | {mode: "rollback"; rollbackReportPath: string; reportPath: string | undefined} | {mode: "help"}
+type ImportCliArgs = {mode: "dry-run" | "probe" | "apply"; inputPath: string; reportPath: string | undefined} | {mode: "rollback"; rollbackReportPath: string; reportPath: string | undefined} | {mode: "help"}
 
 /** 引数の形が契約に合わない。使い方とともに表示して終了コード 1 にする。 */
 export class ImportCliUsageError extends Error {
@@ -122,7 +122,7 @@ export function defaultImportReportPath(now: Date): string {
 }
 
 /** 計画の表示（dry-run の本体。probe / apply の検証エラー時にも使う）。 */
-export function formatImportPlan(plan: ImportPlan): string[] {
+function formatImportPlan(plan: ImportPlan): string[] {
 	const lines: string[] = []
 	lines.push(`入力: ${plan.inputCount} 件 / 対象: ${plan.targets.length} 件 / 除外: ${plan.excluded.length} 件 / 検証エラー: ${plan.errors.length} 件`)
 	lines.push("除外:")
@@ -146,7 +146,7 @@ export function formatImportPlan(plan: ImportPlan): string[] {
 }
 
 /** 実行レポートの件数内訳表示。 */
-export function formatImportReport(report: ImportReport, reportPath: string): string[] {
+function formatImportReport(report: ImportReport, reportPath: string): string[] {
 	const c = report.counts
 	const lines: string[] = []
 	if (report.mode === "rollback") {
@@ -162,14 +162,14 @@ export function formatImportReport(report: ImportReport, reportPath: string): st
  * dry-run の計画レポート（`--report` 指定時のみ書き出す）。
  * 実行レポートと同じ内訳を持ち、`savedIds` は空（取り消し元には使えない形）。
  */
-export interface DryRunImportReport extends Omit<ImportReport, "mode"> {
+interface DryRunImportReport extends Omit<ImportReport, "mode"> {
 	mode: "dry-run"
 	/** 対象行の wineId 一覧（計画の照合用）。 */
 	targetIds: string[]
 }
 
 /** 取り消し元レポートの形の検証。壊れた・別種の JSON では削除に進まない。 */
-export function parseSourceImportReport(text: string): ImportReport {
+function parseSourceImportReport(text: string): ImportReport {
 	let parsed: unknown
 	try {
 		parsed = JSON.parse(text)

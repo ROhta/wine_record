@@ -30,10 +30,7 @@ export function makeFakeImageStore(initial: Record<string, FakeImage> = {}): Fak
 		failPut: false,
 		failPresign: false,
 		store: {
-			head: pathname => {
-				const image = fake.images.get(pathname)
-				return Promise.resolve(image === undefined ? null : {sizeBytes: image.bytes.length, contentType: image.contentType})
-			},
+			exists: pathname => Promise.resolve(fake.images.has(pathname)),
 			put: (pathname, bytes, contentType: ImageContentType) => {
 				if (fake.failPut) return Promise.reject(new Error("blob put failed"))
 				if (fake.images.has(pathname)) return Promise.reject(new Error("blob already exists"))
