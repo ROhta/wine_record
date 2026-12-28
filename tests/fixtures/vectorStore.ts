@@ -5,12 +5,12 @@ export interface RecordedUpsert {
 	item: UpsertItem
 }
 
-export interface RecordedBatchUpsert {
+interface RecordedBatchUpsert {
 	namespace: Namespace
 	items: UpsertItem[]
 }
 
-export interface RecordedDelete {
+interface RecordedDelete {
 	namespace: Namespace
 	ids: string[]
 }

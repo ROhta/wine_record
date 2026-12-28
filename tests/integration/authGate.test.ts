@@ -2,21 +2,17 @@ import {describe, it, expect} from "vite-plus/test"
 import {Client} from "@modelcontextprotocol/sdk/client/index.js"
 import {StreamableHTTPClientTransport} from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import {makeServerDeps} from "../fixtures/deps.js"
-import {startApp as start} from "../fixtures/http.js"
-
-const ISSUER = "https://tenant.us.auth0.com"
-const AUDIENCE = "https://wine-record-rohta.vercel.app/mcp"
-const VALID = "Bearer valid-token"
+import {startApp as start, testAudience, testAuthGate, testIssuer, validAuthorization} from "../fixtures/http.js"
 
 function startApp(): ReturnType<typeof start> & {upserts: ReturnType<typeof makeServerDeps>["upserts"]} {
 	const {deps, upserts} = makeServerDeps()
-	const app = start({deps, auth: {verify: req => Promise.resolve(req.headers.authorization === VALID), issuerBaseUrl: ISSUER, audience: AUDIENCE}})
+	const app = start({deps, auth: testAuthGate()})
 	return {...app, upserts}
 }
 
 async function connect(base: string): Promise<Client> {
 	const client = new Client({name: "authgate-test", version: "0.0.0"})
-	await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {requestInit: {headers: {Authorization: VALID}}}))
+	await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {requestInit: {headers: {Authorization: validAuthorization}}}))
 	return client
 }
 
@@ -35,8 +31,8 @@ describe("認証ゲート", () => {
 			const res = await fetch(`${app.base}${path}`)
 			expect(res.status).toBe(200)
 			expect(await res.json()).toEqual({
-				resource: AUDIENCE,
-				authorization_servers: [ISSUER],
+				resource: testAudience,
+				authorization_servers: [testIssuer],
 				scopes_supported: [],
 				resource_name: "wine-record",
 			})

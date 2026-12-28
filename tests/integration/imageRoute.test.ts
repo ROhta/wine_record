@@ -1,11 +1,9 @@
 import {describe, it, expect} from "vite-plus/test"
 import {makeServerDeps} from "../fixtures/deps.js"
-import {startApp} from "../fixtures/http.js"
-import {makeFakeImageStore} from "../fixtures/imageStore.js"
+import {startApp, testAuthGate, validAuthorization} from "../fixtures/http.js"
+import {jpeg, makeFakeImageStore} from "../fixtures/imageStore.js"
 
 const sha256 = "e".repeat(64)
-const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])
-const VALID = "Bearer <redacted>"
 
 function start(authOn: boolean) {
 	const {deps} = makeServerDeps()
@@ -13,7 +11,7 @@ function start(authOn: boolean) {
 	return startApp({
 		deps,
 		images: {imageStore: imageStore.store},
-		auth: authOn ? {verify: req => Promise.resolve(req.headers.authorization === VALID), issuerBaseUrl: "https://issuer.example.com", audience: "https://wine-record-rohta.vercel.app/mcp"} : null,
+		auth: authOn ? testAuthGate() : null,
 	})
 }
 
@@ -27,7 +25,7 @@ describe("GET /images ルート", () => {
 
 	it("認証付き 200 でバイト一致とヘッダ", async () => {
 		await using app = start(true)
-		const res = await fetch(`${app.base}/images/${sha256}.jpg`, {headers: {Authorization: VALID}})
+		const res = await fetch(`${app.base}/images/${sha256}.jpg`, {headers: {Authorization: validAuthorization}})
 		expect(res.status).toBe(200)
 		expect(res.headers.get("content-type")).toContain("image/jpeg")
 		expect(res.headers.get("x-content-type-options")).toBe("nosniff")
@@ -37,13 +35,13 @@ describe("GET /images ルート", () => {
 
 	it("存在しない画像は 404", async () => {
 		await using app = start(true)
-		const res = await fetch(`${app.base}/images/${"f".repeat(64)}.jpg`, {headers: {Authorization: VALID}})
+		const res = await fetch(`${app.base}/images/${"f".repeat(64)}.jpg`, {headers: {Authorization: validAuthorization}})
 		expect(res.status).toBe(404)
 	})
 
 	it.each(["not-a-hash.jpg", `${sha256}.gif`, `${sha256}`, "ABC.jpg"])("パス形不正 %s は 404", async file => {
 		await using app = start(true)
-		const res = await fetch(`${app.base}/images/${file}`, {headers: {Authorization: VALID}})
+		const res = await fetch(`${app.base}/images/${file}`, {headers: {Authorization: validAuthorization}})
 		expect(res.status).toBe(404)
 	})
 

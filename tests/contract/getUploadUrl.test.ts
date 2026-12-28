@@ -1,18 +1,17 @@
 import {describe, it, expect, vi} from "vite-plus/test"
 import {SIGNED_UPLOAD_MAX_BYTES} from "../../src/domain/imageInput.js"
 import {createGetUploadUrl} from "../../src/tools/getUploadUrl.js"
-import {makeServerDeps} from "../fixtures/deps.js"
-import {makeFakeImageStore} from "../fixtures/imageStore.js"
-import {connectClient, textOf} from "../fixtures/mcp.js"
+import {allowedImageBaseUrl as imageBaseUrl, makeServerDeps} from "../fixtures/deps.js"
+import {jpeg, makeFakeImageStore} from "../fixtures/imageStore.js"
+import {callTool, textOf} from "../fixtures/mcp.js"
 
 const sha256 = "c".repeat(64)
 const args = {contentType: "image/jpeg", sha256, sizeBytes: 123456}
-const imageBaseUrl = "https://img.example.com/images"
 
 describe("get_upload_url 契約", () => {
 	it("正常発行: 単一 pathname・申告形式で発行を依頼し、imageUrl と上限を返す", async () => {
 		const {deps, imageStore} = makeServerDeps()
-		const res = await (await connectClient(deps)).callTool({name: "get_upload_url", arguments: args})
+		const res = await callTool(deps, "get_upload_url", args)
 		expect(res.isError).toBeFalsy()
 		expect(res.structuredContent).toMatchObject({
 			imageUrl: `${imageBaseUrl}/${sha256}.jpg`,
@@ -27,7 +26,7 @@ describe("get_upload_url 契約", () => {
 	})
 
 	it("既存 pathname では alreadyUploaded で URL を発行しない", async () => {
-		const fake = makeFakeImageStore({[`labels/${sha256}.jpg`]: {bytes: Buffer.from([0xff, 0xd8, 0xff]), contentType: "image/jpeg"}})
+		const fake = makeFakeImageStore({[`labels/${sha256}.jpg`]: {bytes: jpeg, contentType: "image/jpeg"}})
 		const result = await createGetUploadUrl({imageStore: fake.store, imageBaseUrl})(args)
 		expect(result).toMatchObject({ok: true, alreadyUploaded: true, imageUrl: `${imageBaseUrl}/${sha256}.jpg`})
 		if (result.ok) {
@@ -49,7 +48,7 @@ describe("get_upload_url 契約", () => {
 	})
 
 	it("許可ベース未設定では head / presign の前にエラー", async () => {
-		const fake = makeFakeImageStore({[`labels/${sha256}.jpg`]: {bytes: Buffer.from([0xff, 0xd8, 0xff]), contentType: "image/jpeg"}})
+		const fake = makeFakeImageStore({[`labels/${sha256}.jpg`]: {bytes: jpeg, contentType: "image/jpeg"}})
 		const head = vi.spyOn(fake.store, "head")
 		const result = await createGetUploadUrl({imageStore: fake.store, imageBaseUrl: ""})(args)
 		expect(result.ok).toBe(false)

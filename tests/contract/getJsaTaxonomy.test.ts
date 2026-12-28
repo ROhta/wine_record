@@ -1,7 +1,7 @@
 import {describe, it, expect} from "vite-plus/test"
 import type {ExpressionTaxonomy} from "../../src/domain/taxonomy.js"
 import {makeServerDeps} from "../fixtures/deps.js"
-import {connectClient, textOf} from "../fixtures/mcp.js"
+import {callTool, textOf} from "../fixtures/mcp.js"
 
 const taxonomy: ExpressionTaxonomy = {
 	version: "2020.01.11",
@@ -17,7 +17,7 @@ const taxonomy: ExpressionTaxonomy = {
 	},
 }
 
-const call = async (args: Record<string, unknown>) => (await connectClient(makeServerDeps(taxonomy).deps)).callTool({name: "get_jsa_taxonomy", arguments: args})
+const call = async (args: Record<string, unknown>) => callTool(makeServerDeps(taxonomy).deps, "get_jsa_taxonomy", args)
 
 describe("get_jsa_taxonomy 契約", () => {
 	it("color=white で白の 3 カテゴリを返し、テキストにも用語を並べる", async () => {

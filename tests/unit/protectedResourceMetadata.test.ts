@@ -1,7 +1,7 @@
 import {describe, it, expect} from "vite-plus/test"
 import {buildProtectedResourceMetadata, buildWwwAuthenticate} from "../../src/auth/protectedResourceMetadata.js"
 
-const issuerBaseUrl = "https://tenant.us.auth0.com"
+const issuerBaseUrl = "https://issuer.example.com"
 const audience = "https://wine-record-rohta.vercel.app/mcp"
 
 describe("RFC 9728", () => {
