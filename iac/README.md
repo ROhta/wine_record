@@ -1,7 +1,7 @@
 # iac/ — Vercel を Terraform で管理（HCP backend）
 
 wine-record の Vercel プロジェクト設定を宣言的に管理する。Terraform の管理対象は
-Vercel プロジェクトのみ。State は HCP Terraform（リモート・暗号化。workspace `wine_records`）。
+Vercel プロジェクトと、ラベル画像用 Blob ストア（spec 008）。State は HCP Terraform（リモート・暗号化。workspace `wine_records`）。
 認可サーバーは WorkOS AuthKit でダッシュボード管理し、Terraform では管理しない
 （本ファイル末尾の「認可サーバー（WorkOS AuthKit）」を参照）。
 
@@ -13,6 +13,8 @@ Vercel プロジェクトのみ。State は HCP Terraform（リモート・暗�
 | リソース | 内容 |
 | --- | --- |
 | `vercel_project.wine_record` | プロジェクト設定。git 接続（main=本番 / その他=preview）、`framework=node`、`node_version=26.x`、**Deployment Protection 無効化（`vercel_authentication.deployment_type = "none"`）** |
+| `vercel_blob_store.labels` | ラベル画像用 private Blob ストア `wine-record-labels`（region `iad1`、spec 008） |
+| `vercel_blob_project_connection.labels` | ストアとプロジェクトの接続。Production のみ、`auth_mode = "oidc"`（`BLOB_STORE_ID` が生成され、長期トークンは発行されない） |
 
 ### 管理しないもの（意図的）
 

@@ -15,9 +15,11 @@
 | 接続環境 | Production のみ（Preview では画像機能無効） |
 | 認証情報 | OIDC（`BLOB_STORE_ID` + 自動ローテーションの `VERCEL_OIDC_TOKEN`）。長期の `BLOB_READ_WRITE_TOKEN` は発行しない |
 
-- ストア名は実装時に確定する（候補: `wine-record-labels`）。spec 001 の
-  スパイクで作成したストアが残っている場合は、import するか新規作成するかを
-  plan 結果を見て判断し、結果を本書へ追記する。
+- ストア名は `wine-record-labels`（`iac/main.tf` の `vercel_blob_store.labels`）。
+- spec 001 スパイクのストア `wine_record`（private、region `hnd1`、ファイル 0 件）が
+  残っていることを 2026-12-28 の plan（data source `vercel_blob_stores`）で確認した。
+  region が関数リージョン `iad1` と異なるため、本仕様では新規ストアを作成する宣言とし、
+  旧ストアの扱い（削除するか残すか）は apply 前にオーナーが決める（tasks T023）。
 - apply 後は `terraform plan` が差分なしになることを確認する。
 
 ## pathname と上限
