@@ -144,6 +144,14 @@ interface ImportRunOptions extends ImportRetryOptions {
 	now?: () => string
 }
 
+/**
+ * `options.now` をメソッド呼び出しのまま包む。関数だけ取り出すと、メソッドとして
+ * 渡された `now` の `this`（= options）が失われるため（従来の `options.now?.()` と同じ）。
+ */
+function nowOf(options: ImportRunOptions): () => string | undefined {
+	return () => options.now?.()
+}
+
 /** 計画を入力とする apply / probe 共通のオプション。 */
 interface PlanImportOptions extends ImportRunOptions {
 	plan: ImportPlan
@@ -197,7 +205,7 @@ export async function applyImport(options: ApplyImportOptions): Promise<ImportRe
 			mode: "apply",
 			plan,
 			inputSha256: options.inputSha256,
-			now: options.now,
+			now: nowOf(options),
 			saved: savedIds.length,
 			skipped: skippedIds.length,
 			repaired: repairedIds.length,
@@ -337,7 +345,7 @@ export async function probeImport(options: ProbeImportOptions): Promise<ImportRe
 			mode: "probe",
 			plan,
 			inputSha256: options.inputSha256,
-			now: options.now,
+			now: nowOf(options),
 			saved: saved && failure === null ? 1 : 0,
 			skipped: skipped ? 1 : 0,
 			repaired: 0,
@@ -474,7 +482,7 @@ export async function rollbackImport(options: RollbackImportOptions): Promise<Im
 
 	const buildReport = (failure: string | null): ImportReport => ({
 		mode: "rollback",
-		executedAt: executedAtFrom(options.now),
+		executedAt: executedAtFrom(nowOf(options)),
 		inputSha256: sourceReport.inputSha256,
 		counts: {
 			input: sourceReport.savedIds.length,

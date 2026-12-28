@@ -70,8 +70,8 @@ export function unconvertedByRecordFromPlan(plan: ImportPlan): UnconvertedByReco
 	return plan.targets.filter(target => target.unconverted.length > 0).map(target => ({rowNumber: target.rowNumber, wineId: target.wineId, name: target.record.name, unconverted: target.unconverted}))
 }
 
-/** レポートの実行日時。`now` 未指定は現在時刻（UTC ISO 8601、ミリ秒精度）。 */
-export function executedAtFrom(now: (() => string) | undefined): string {
+/** レポートの実行日時。`now` 未指定（または undefined を返す）は現在時刻（UTC ISO 8601、ミリ秒精度）。 */
+export function executedAtFrom(now: (() => string | undefined) | undefined): string {
 	return now?.() ?? Temporal.Now.instant().toString({smallestUnit: "millisecond"})
 }
 
@@ -80,7 +80,7 @@ export function executedAtFrom(now: (() => string) | undefined): string {
  * `now()` と未変換一覧の生成は呼び出し時にこの順で評価する（従来の buildReport と同じ）。
  * キー順も従来どおりに保つ（JSON 書き出しの並びが変わらないように）。
  */
-export function buildPlanReport(args: {mode: "apply" | "probe"; plan: ImportPlan; inputSha256: string; now?: () => string; saved: number; skipped: number; repaired: number; savedIds: string[]; skippedIds: string[]; repairedIds: string[]; failure: string | null}): ImportReport {
+export function buildPlanReport(args: {mode: "apply" | "probe"; plan: ImportPlan; inputSha256: string; now?: () => string | undefined; saved: number; skipped: number; repaired: number; savedIds: string[]; skippedIds: string[]; repairedIds: string[]; failure: string | null}): ImportReport {
 	const {mode, plan, inputSha256, now, saved, skipped, repaired, savedIds, skippedIds, repairedIds, failure} = args
 	return {
 		mode,

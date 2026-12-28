@@ -696,3 +696,44 @@ describe("rollback: インポート分の取り消し（US4 / FR-008）", () => 
 		expect(state.deletes).toEqual([])
 	})
 })
+
+describe("now をメソッドとして渡した場合の this（CodeRabbit 指摘）", () => {
+	it("apply / probe / rollback の全経路で options を this として now が呼ばれる", async () => {
+		const plan = planOf([{"ワイン名(名称1)": "品種あり", 投稿日時: "2024/01/16 21:30", ...VARIETY}])
+
+		const applyOptions = {
+			store: makeStatefulStore().store,
+			plan,
+			inputSha256: INPUT_SHA256,
+			timestamp: NOW,
+			now() {
+				return this.timestamp
+			},
+			sleep: () => Promise.resolve(),
+		}
+		expect((await applyImport(applyOptions)).executedAt).toBe(NOW)
+
+		const probeOptions = {
+			store: makeStatefulStore().store,
+			plan,
+			inputSha256: INPUT_SHA256,
+			timestamp: NOW,
+			now() {
+				return this.timestamp
+			},
+			sleep: () => Promise.resolve(),
+		}
+		expect((await probeImport(probeOptions)).executedAt).toBe(NOW)
+
+		const rollbackOptions = {
+			store: makeStatefulStore().store,
+			sourceReport: sourceReport([]),
+			timestamp: NOW,
+			now() {
+				return this.timestamp
+			},
+			sleep: () => Promise.resolve(),
+		}
+		expect((await rollbackImport(rollbackOptions)).executedAt).toBe(NOW)
+	})
+})
