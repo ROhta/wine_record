@@ -1,7 +1,10 @@
 import {SIGNED_UPLOAD_MAX_BYTES, SIGNED_UPLOAD_TTL_SECONDS, type ImageContentType} from "../../src/domain/imageInput.js"
 import type {ImageStore, PresignRequest} from "../../src/storage/imageStore.js"
 
-export interface FakeImage {
+/** 最小の JPEG（マジックバイトのみ）。画像バイト列が必要なテストで共有する。 */
+export const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46])
+
+interface FakeImage {
 	bytes: Buffer
 	contentType: string
 }

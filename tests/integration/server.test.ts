@@ -1,5 +1,4 @@
 import {describe, it, expect, vi} from "vite-plus/test"
-import {createApp} from "../../src/server.js"
 import {makeServerDeps} from "../fixtures/deps.js"
 import {startApp} from "../fixtures/http.js"
 
@@ -13,11 +12,10 @@ describe("サーバー", () => {
 	})
 
 	it("設定が壊れていても /health は 200、ほかは原因を伏せた 500 を返す", async () => {
-		await using server = createApp(() => {
+		await using app = startApp(() => {
 			throw new Error("token=tok_secret_value")
-		}).listen(0)
-		const address = server.address()
-		const base = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : ""}`
+		})
+		const base = app.base
 		using errorLog = vi.spyOn(console, "error").mockImplementation(() => {})
 		expect((await fetch(`${base}/health`)).status).toBe(200)
 		const res = await fetch(`${base}/mcp`, {method: "POST"})

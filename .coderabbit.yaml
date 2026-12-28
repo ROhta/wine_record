@@ -25,7 +25,9 @@ reviews:
         - MCP ツール定義と zod スキーマの整合性を確認する。
     - path: "iac/**/*.tf"
       instructions: |
-        - Auth0 のセキュリティ設定（トークン有効期限、grant_types、callback URL）に注意する。
+        - Vercel プロジェクト設定（git 接続・production branch・node_version）の意図しない変更を指摘する。
+        - Deployment Protection（vercel_authentication）は無効が正。保護はアプリ層 OAuth が担うため、有効化や SSO 前提の変更を指摘する。
+        - Blob ストアは private・Production のみ接続・OIDC 認証が正。access の変更、Preview への接続、長期トークン前提の変更を指摘する。
     - path: "tests/**"
       instructions: |
         - テスト名が仕様を表現しているか、境界値・異常系がカバーされているか確認する。

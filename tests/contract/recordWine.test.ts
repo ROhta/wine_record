@@ -1,16 +1,16 @@
 import {describe, it, expect, vi} from "vite-plus/test"
 import {createRecordWine} from "../../src/tools/recordWine.js"
-import {makeRecordWineDeps, makeServerDeps} from "../fixtures/deps.js"
-import {connectClient, textOf} from "../fixtures/mcp.js"
+import {allowedImageBaseUrl, makeRecordWineDeps, makeServerDeps} from "../fixtures/deps.js"
+import {callTool, connectClient, textOf} from "../fixtures/mcp.js"
 import {makeFakeStore} from "../fixtures/vectorStore.js"
-import {makeFakeImageStore} from "../fixtures/imageStore.js"
+import {jpeg, makeFakeImageStore} from "../fixtures/imageStore.js"
 
 const args = {name: "Chablis", color: "white", vintage: "2020", appearanceTerms: ["澄んだ"], aromaTerms: ["閉じている"], tasteTerms: ["軽い"]}
 
 describe("record_wine 契約", () => {
 	it("wineId/recordedAt を返し、overall の後に観点別の namespace へ書く", async () => {
 		const {deps, upserts} = makeServerDeps()
-		const res = await (await connectClient(deps)).callTool({name: "record_wine", arguments: args})
+		const res = await callTool(deps, "record_wine", args)
 		expect(res.isError).toBeFalsy()
 		expect(res.structuredContent).toEqual({wineId: "wine-123", recordedAt: "2026-06-18T00:00:00.000Z"})
 		expect(upserts.map(u => [u.namespace, u.item.id])).toEqual(["overall", "appearance", "aroma", "taste"].map(namespace => [namespace, "wine-123"]))
@@ -18,7 +18,7 @@ describe("record_wine 契約", () => {
 
 	it("不正な入力は構造化されたエラーを返し、保存しない", async () => {
 		const {deps, upserts} = makeServerDeps()
-		const res = await (await connectClient(deps)).callTool({name: "record_wine", arguments: {color: "white"}})
+		const res = await callTool(deps, "record_wine", {color: "white"})
 		expect(res).toMatchObject({isError: true, structuredContent: {errors: [{field: "name"}]}})
 		expect(textOf(res)).toBe("name: ワイン名は必須です")
 		expect(upserts).toHaveLength(0)
@@ -36,12 +36,11 @@ describe("record_wine 契約", () => {
 })
 
 describe("record_wine imageBase64 契約", () => {
-	const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46])
 	const imageBase64 = jpeg.toString("base64")
 
 	it("base64 付き保存で導出 imageUrl が記録と応答に入る", async () => {
 		const {deps, upserts, imageStore} = makeServerDeps()
-		const res = await (await connectClient(deps)).callTool({name: "record_wine", arguments: {...args, imageBase64}})
+		const res = await callTool(deps, "record_wine", {...args, imageBase64})
 		expect(res.isError).toBeFalsy()
 		const imageUrl = (res.structuredContent as {imageUrl: string}).imageUrl
 		expect(imageUrl).toMatch(/^https:\/\/img\.example\.com\/images\/[0-9a-f]{64}\.jpg$/)
@@ -63,7 +62,7 @@ describe("record_wine imageBase64 契約", () => {
 		const {deps, upserts, imageStore} = makeServerDeps()
 		imageStore.failPut = true
 		using _warn = vi.spyOn(console, "warn").mockImplementation(() => {})
-		const res = await (await connectClient(deps)).callTool({name: "record_wine", arguments: {...args, imageBase64}})
+		const res = await callTool(deps, "record_wine", {...args, imageBase64})
 		expect(res.isError).toBeFalsy()
 		expect(res.structuredContent).toMatchObject({wineId: "wine-123"})
 		expect((res.structuredContent as {imageWarning: string}).imageWarning).toBeTruthy()
@@ -106,7 +105,7 @@ describe("record_wine imageBase64 契約", () => {
 
 	it("記録検証エラー時はアップロードも保存もしない", async () => {
 		const {deps, upserts, imageStore} = makeServerDeps()
-		const res = await (await connectClient(deps)).callTool({name: "record_wine", arguments: {color: "white", imageBase64}})
+		const res = await callTool(deps, "record_wine", {color: "white", imageBase64})
 		expect(res.isError).toBe(true)
 		expect(imageStore.puts).toHaveLength(0)
 		expect(upserts).toHaveLength(0)
@@ -118,7 +117,7 @@ describe("record_wine imageBase64 契約", () => {
 		["不正 base64", "!!!"],
 	])("%s は imageBase64 の検証エラーで保存しない", async (_label, bad) => {
 		const {deps, upserts, imageStore} = makeServerDeps()
-		const res = await (await connectClient(deps)).callTool({name: "record_wine", arguments: {...args, imageBase64: bad}})
+		const res = await callTool(deps, "record_wine", {...args, imageBase64: bad})
 		expect(res).toMatchObject({isError: true, structuredContent: {errors: [{field: "imageBase64"}]}})
 		expect(imageStore.puts).toHaveLength(0)
 		expect(upserts).toHaveLength(0)
@@ -126,12 +125,7 @@ describe("record_wine imageBase64 契約", () => {
 
 	it("imageUrl と imageBase64 の同時指定は拒否する", async () => {
 		const {deps, upserts} = makeServerDeps()
-		const res = await (
-			await connectClient(deps)
-		).callTool({
-			name: "record_wine",
-			arguments: {...args, imageBase64, imageUrl: `https://img.example.com/images/${"d".repeat(64)}.jpg`},
-		})
+		const res = await callTool(deps, "record_wine", {...args, imageBase64, imageUrl: `${allowedImageBaseUrl}/${"d".repeat(64)}.jpg`})
 		expect(res.isError).toBe(true)
 		expect(upserts).toHaveLength(0)
 	})
@@ -140,7 +134,6 @@ describe("record_wine imageBase64 契約", () => {
 describe("record_wine ストア未設定", () => {
 	it("imageBase64 付きでも欠落通知付きで記録が成立する", async () => {
 		const {store, upserts} = makeFakeStore()
-		const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0])
 		const result = await createRecordWine({...makeRecordWineDeps(store), imageStore: null})({...args, imageBase64: jpeg.toString("base64")})
 		expect(result.ok).toBe(true)
 		if (result.ok) expect(result.imageWarning).toContain("未設定")

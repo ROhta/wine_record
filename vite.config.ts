@@ -28,8 +28,6 @@ export default defineConfig({
 		minify: false,
 	},
 	test: {
-		globals: true,
-		environment: "node",
 		include: ["tests/**/*.test.ts"],
 	},
 	staged,

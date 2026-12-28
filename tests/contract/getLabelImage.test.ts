@@ -1,20 +1,18 @@
 import {describe, it, expect} from "vite-plus/test"
 import {LABEL_IMAGE_RETURN_MAX_BYTES} from "../../src/domain/imageInput.js"
 import {createGetLabelImage} from "../../src/tools/getLabelImage.js"
-import {makeServerDeps} from "../fixtures/deps.js"
-import {makeFakeImageStore} from "../fixtures/imageStore.js"
-import {connectClient, textOf} from "../fixtures/mcp.js"
+import {allowedImageBaseUrl as imageBaseUrl, makeServerDeps} from "../fixtures/deps.js"
+import {jpeg, makeFakeImageStore} from "../fixtures/imageStore.js"
+import {callTool, textOf} from "../fixtures/mcp.js"
 
 const sha256 = "e".repeat(64)
-const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])
-const imageBaseUrl = "https://img.example.com/images"
 const imageUrl = `${imageBaseUrl}/${sha256}.jpg`
 
 describe("get_label_image 契約", () => {
 	it("正常取得: MCP image コンテンツと structuredContent", async () => {
 		const {deps, imageStore} = makeServerDeps()
 		imageStore.images.set(`labels/${sha256}.jpg`, {bytes: jpeg, contentType: "image/jpeg"})
-		const res = await (await connectClient(deps)).callTool({name: "get_label_image", arguments: {imageUrl}})
+		const res = await callTool(deps, "get_label_image", {imageUrl})
 		expect(res.isError).toBeFalsy()
 		expect(res.structuredContent).toEqual({contentType: "image/jpeg", sizeBytes: jpeg.length})
 		const content = res.content as {type: string; data?: string; mimeType?: string}[]
@@ -59,7 +57,7 @@ describe("get_label_image 契約", () => {
 	it("テキストにも形式とサイズが出る", async () => {
 		const {deps, imageStore} = makeServerDeps()
 		imageStore.images.set(`labels/${sha256}.jpg`, {bytes: jpeg, contentType: "image/jpeg"})
-		const res = await (await connectClient(deps)).callTool({name: "get_label_image", arguments: {imageUrl}})
+		const res = await callTool(deps, "get_label_image", {imageUrl})
 		expect(textOf(res)).toContain("image/jpeg")
 	})
 })

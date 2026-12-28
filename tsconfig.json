@@ -15,7 +15,6 @@
 		"removeComments": true,
 		"noEmit": true,
 		"noEmitOnError": true,
-		"skipLibCheck": true,
 		// MCP SDK が対応していない
 		"exactOptionalPropertyTypes": false
 	},
